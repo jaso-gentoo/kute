@@ -92,12 +92,20 @@ Keys: `background`, `surface`, `onBackground`, `onSurface`, `primary`, `secondar
 `kute.json`
 ```json
 {
-  "primary": "{{colors.primary.default.hex}}",
-  "secondary": "{{colors.tertiary.default.hex}}",
   "background": "{{colors.background.default.hex}}",
-  "surface": "{{colors.surface.default.hex}}",
-  "surfaceVariant": "{{colors.surface_variant.default.hex}}",
-  "outline": "{{colors.outline.default.hex}}",
+  "surface": "{{colors.surface_container_low.default.hex}}",
+  "surfaceVariant": "{{colors.surface_container_high.default.hex}}",
   "onBackground": "{{colors.on_background.default.hex}}",
-  "onSurface": "{{colors.on_surface_variant.default.hex}}"
+  "onSurface": "{{colors.on_surface.default.hex}}",
+  "onSurfaceVariant": "{{colors.on_surface_variant.default.hex}}",
+  "primary": "{{colors.primary.default.hex}}",
+  "primaryContainer": "{{colors.primary_container.default.hex}}",
+  "secondary": "{{colors.secondary.default.hex}}",
+  "secondaryFixedDim": "{{colors.secondary_fixed_dim.default.hex}}",
+  "onSecondary": "{{colors.on_secondary.default.hex}}",
+  "tertiary": "{{colors.tertiary.default.hex}}",
+  "tertiaryContainer": "{{colors.tertiary_container.default.hex}}",
+  "error": "{{colors.error.default.hex}}",
+  "outline": "{{colors.outline.default.hex}}",
+  "primaryFixedDim": "{{colors.primary_fixed_dim.default.hex}}"
 }
