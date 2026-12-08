@@ -1,3 +1,8 @@
+## v1.5-rc2 — 2026-12-09
+
+### Changed
+- Reworked Windows packaging. The application is now extracted only on the first launch or when its files need updating, significantly reducing startup time on subsequent launches.
+
 ## v1.5-rc1 — 2026-11-13
 
 ### Added
