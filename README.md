@@ -6,9 +6,12 @@ Music player for Linux and Windows, written in C++/Qt6/QML.
 
 <table>
   <tr>
-    <td><img src="https://github.com/user-attachments/assets/12495107-bec8-4249-952a-5ae32b46f8e4" width="280"/></td>
-    <td><img src="https://github.com/user-attachments/assets/02ebb28d-c7cb-4ec9-bec2-8ef548cf1455" width="280"/></td>
-    <td><img src="https://github.com/user-attachments/assets/37e5f3c8-f580-40f8-a7f0-dcc7f9932abf" width="280"/></td>
+    <td><img src="https://github.com/user-attachments/assets/fe491d22-f864-494a-86bf-2416f7b5cc07" width="280"/></td>
+    <td><img src="https://github.com/user-attachments/assets/8e37b8b7-9990-4b83-9232-40836f11c4c4" width="280"/></td>
+    <td><img src="https://github.com/user-attachments/assets/c02dcc45-44f5-4dec-96b3-0d6003438002" width="280"/></td>
+    <td><img src="https://github.com/user-attachments/assets/fe491d22-f864-494a-86bf-2416f7b5cc07" width="280"/></td>
+    <td><img src="https://github.com/user-attachments/assets/8e37b8b7-9990-4b83-9232-40836f11c4c4" width="280"/></td>
+    <td><img src="https://github.com/user-attachments/assets/c02dcc45-44f5-4dec-96b3-0d6003438002" width="280"/></td>
   </tr>
 </table>
 
