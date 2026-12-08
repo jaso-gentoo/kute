@@ -12,9 +12,9 @@ Music player for Linux and Windows, written in C++/Qt6/QML.
       <td><img src="https://github.com/user-attachments/assets/2bed1f19-18b1-4fdd-b6f5-137dc9e1dd3c" width="300"/></td>
     </tr>
     <tr>
-      <td><img src="IMAGE_4" width="300"/></td>
-      <td><img src="IMAGE_5" width="300"/></td>
-      <td><img src="IMAGE_6" width="300"/></td>
+      <td><img src="https://github.com/user-attachments/assets/5efbdf3a-27de-4174-8ffe-87b174f3f0b7" width="300"/></td>
+      <td><img src="https://github.com/user-attachments/assets/2a3f55e5-2948-4dde-bfcb-da7da83e9c2e" width="300"/></td>
+      <td><img src="https://github.com/user-attachments/assets/a70dac45-f35d-4327-af42-51b5db78adae" width="300"/></td>
     </tr>
   </table>
 </div>
