@@ -1,0 +1,295 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#090909">
+    <meta name="description" content="kute — a native music player for Linux and Windows.">
+    <title>kute — Music, organized.</title>
+    <link rel="icon" href="images/1.png">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="page-background"></div>
+
+    <header class="header">
+        <a class="brand" href="#home">kute</a>
+
+        <nav class="navigation">
+            <a href="#about">About</a>
+            <a href="#features">Features</a>
+            <a href="#control">Control</a>
+            <a href="#download">Download</a>
+        </nav>
+
+        <a class="header-link" href="https://github.com/jaso-gentoo/kute" target="_blank" rel="noopener noreferrer">
+            GitHub
+        </a>
+    </header>
+
+    <main>
+        <section class="hero section" id="home">
+            <div class="hero-content reveal">
+                <div class="eyebrow">
+                    <span class="status-dot"></span>
+                    NATIVE MUSIC PLAYER
+                </div>
+
+                <h1>Music,<br><span>organized.</span></h1>
+
+                <p class="hero-description">
+                    A simple, native music player built around your library.
+                    Available for Linux and Windows.
+                </p>
+
+                <div class="hero-actions">
+                    <a class="button button-primary" href="https://github.com/jaso-gentoo/kute/releases/latest" target="_blank" rel="noopener noreferrer">
+                        Download kute
+                    </a>
+                    <a class="button button-secondary" href="#features">
+                        Explore features
+                    </a>
+                </div>
+
+                <div class="hero-meta">
+                    <span>C++ / Qt</span>
+                    <span>Linux</span>
+                    <span>Windows</span>
+                </div>
+            </div>
+
+            <div class="hero-preview reveal">
+                <div class="preview-frame">
+                    <div class="preview-topbar">
+                        <div class="window-dots">
+                            <span></span>
+                            <span></span>
+                            <span></span>
+                        </div>
+                        <span class="preview-caption">kute / library</span>
+                    </div>
+                    <img src="images/1.png" alt="kute main interface">
+                </div>
+                <div class="preview-index">01 / MAIN INTERFACE</div>
+            </div>
+        </section>
+
+        <section class="about section" id="about">
+            <div class="section-heading reveal">
+                <span class="section-index">01 — ABOUT</span>
+                <h2>Your music.<br><span>Your space.</span></h2>
+            </div>
+
+            <div class="about-content reveal">
+                <p>
+                    kute is a desktop music player focused on keeping your
+                    local music library simple, accessible and easy to manage.
+                </p>
+                <p>
+                    No unnecessary complexity. Just your music, the controls
+                    you need and an interface that stays out of the way.
+                </p>
+
+                <div class="about-facts">
+                    <div class="fact">
+                        <span class="fact-value">C++</span>
+                        <span class="fact-label">Core</span>
+                    </div>
+                    <div class="fact">
+                        <span class="fact-value">Qt</span>
+                        <span class="fact-label">Interface</span>
+                    </div>
+                    <div class="fact">
+                        <span class="fact-value">2</span>
+                        <span class="fact-label">Platforms</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <section class="features section" id="features">
+            <div class="section-heading reveal">
+                <span class="section-index">02 — FEATURES</span>
+                <h2>Everything<br><span>in its place.</span></h2>
+                <p class="section-description">
+                    The tools you need to browse, manage and enjoy your music.
+                </p>
+            </div>
+
+            <div class="feature-list">
+                <article class="feature-card feature-albums reveal">
+                    <div class="feature-info">
+                        <span class="feature-number">01 / LIBRARY</span>
+                        <h3>Albums</h3>
+                        <p>
+                            Browse your music collection through an organized
+                            album library.
+                        </p>
+                    </div>
+                    <div class="feature-image">
+                        <img src="images/2.png" alt="kute album library">
+                    </div>
+                </article>
+
+                <article class="feature-card feature-reverse feature-playlists reveal">
+                    <div class="feature-info">
+                        <span class="feature-number">02 / COLLECTION</span>
+                        <h3>Playlists</h3>
+                        <p>
+                            Keep your favorite tracks together and organize
+                            music into playlists.
+                        </p>
+                    </div>
+                    <div class="feature-image">
+                        <img src="images/3.png" alt="kute playlists">
+                    </div>
+                </article>
+
+                <article class="feature-card feature-search reveal">
+                    <div class="feature-info">
+                        <span class="feature-number">03 / DISCOVERY</span>
+                        <h3>Search</h3>
+                        <p>
+                            Find tracks in your library without browsing
+                            through everything manually.
+                        </p>
+                    </div>
+                    <div class="feature-image">
+                        <img src="images/4.png" alt="kute search">
+                    </div>
+                </article>
+
+                <article class="feature-card feature-reverse feature-metadata reveal">
+                    <div class="feature-info">
+                        <span class="feature-number">04 / MANAGEMENT</span>
+                        <h3>Metadata editor</h3>
+                        <p>
+                            Edit track information and keep your music
+                            collection properly organized.
+                        </p>
+                    </div>
+                    <div class="feature-image">
+                        <img src="images/5.png" alt="kute metadata editor">
+                    </div>
+                </article>
+
+                <article class="feature-card feature-lyrics reveal">
+                    <div class="feature-info">
+                        <span class="feature-number">05 / LISTENING</span>
+                        <h3>Lyrics</h3>
+                        <p>
+                            Follow along with the lyrics while listening
+                            to your favorite tracks.
+                        </p>
+                    </div>
+                    <div class="feature-image">
+                        <img src="images/6.png" alt="kute lyrics">
+                    </div>
+                </article>
+            </div>
+        </section>
+
+        <section class="control section" id="control">
+            <div class="section-heading reveal">
+                <span class="section-index">03 — CONTROL</span>
+                <h2>Make it<br><span>your own.</span></h2>
+            </div>
+
+            <article class="edit-showcase reveal">
+                <div class="edit-heading">
+                    <div class="showcase-info">
+                        <h3>Arrange your library.</h3>
+                        <p>
+                            Rearrange your tracks and save the order that works
+                            best for your collection.
+                        </p>
+                    </div>
+                    <div class="edit-index">01 / EDIT MODE</div>
+                </div>
+
+                <div class="edit-image">
+                    <img src="images/7.png" alt="kute edit mode">
+                </div>
+            </article>
+
+            <article class="playback-showcase reveal">
+                <div class="playback-copy">
+                    <span class="feature-number">02 / PLAYBACK</span>
+                    <h3>Your music, always within reach.</h3>
+                    <p>
+                        Keep track of what's playing with a compact player
+                        and an integrated progress bar.
+                    </p>
+                </div>
+
+                <div class="playback-image">
+                    <img src="images/8.png" alt="kute compact playback bar">
+                </div>
+            </article>
+
+            <article class="appearance-showcase reveal">
+                <div class="appearance-copy">
+                    <span class="feature-number">03 / PERSONALIZATION</span>
+                    <h3>A look that feels right.</h3>
+                    <p>
+                        Personalize the appearance of kute and make the
+                        application feel like your own.
+                    </p>
+                </div>
+
+                <div class="appearance-image">
+                    <img src="images/9.png" alt="kute appearance settings">
+                </div>
+            </article>
+
+            <article class="sorting-showcase reveal">
+                <div class="sorting-copy">
+                    <span class="feature-number">04 / ORGANIZATION</span>
+                    <h3>Find your own order.</h3>
+                    <p>
+                        Choose how your music is sorted and browse your
+                        collection the way you prefer.
+                    </p>
+                </div>
+
+                <div class="sorting-image">
+                    <img src="images/10.png" alt="kute sorting options">
+                </div>
+            </article>
+        </section>
+
+        <section class="download section" id="download">
+            <div class="download-content reveal">
+                <span class="section-index">04 — GET KUTE</span>
+                <h2>Your library.<br><span>Your way.</span></h2>
+                <p>
+                    Get kute for your desktop and keep your music
+                    collection close.
+                </p>
+
+                <div class="download-actions">
+                    <a class="button button-primary" href="https://github.com/jaso-gentoo/kute/releases/latest" target="_blank" rel="noopener noreferrer">
+                        Get the latest release
+                    </a>
+                    <a class="button button-secondary" href="https://github.com/jaso-gentoo/kute" target="_blank" rel="noopener noreferrer">
+                        View source
+                    </a>
+                </div>
+            </div>
+            <div class="download-decoration">kute</div>
+        </section>
+    </main>
+
+    <footer class="footer">
+        <a class="brand" href="#home">kute</a>
+        <span>Made for your music.</span>
+        <a href="https://github.com/jaso-gentoo/kute" target="_blank" rel="noopener noreferrer">GitHub</a>
+    </footer>
+
+    <script src="main.js"></script>
+</body>
+</html>
