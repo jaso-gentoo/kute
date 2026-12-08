@@ -7,14 +7,14 @@ Music player for Linux and Windows, written in C++/Qt6/QML.
 <div align="center">
   <table>
     <tr>
-      <td><img src="https://github.com/user-attachments/assets/fe491d22-f864-494a-86bf-2416f7b5cc07" width="280"/></td>
-      <td><img src="https://github.com/user-attachments/assets/8e37b8b7-9990-4b83-9232-40836f11c4c4" width="280"/></td>
-      <td><img src="https://github.com/user-attachments/assets/2bed1f19-18b1-4fdd-b6f5-137dc9e1dd3c" width="280"/></td>
+      <td><img src="https://github.com/user-attachments/assets/fe491d22-f864-494a-86bf-2416f7b5cc07" width="300"/></td>
+      <td><img src="https://github.com/user-attachments/assets/8e37b8b7-9990-4b83-9232-40836f11c4c4" width="300"/></td>
+      <td><img src="https://github.com/user-attachments/assets/2bed1f19-18b1-4fdd-b6f5-137dc9e1dd3c" width="300"/></td>
     </tr>
     <tr>
-      <td><img src="IMAGE_4" width="280"/></td>
-      <td><img src="IMAGE_5" width="280"/></td>
-      <td><img src="IMAGE_6" width="280"/></td>
+      <td><img src="IMAGE_4" width="300"/></td>
+      <td><img src="IMAGE_5" width="300"/></td>
+      <td><img src="IMAGE_6" width="300"/></td>
     </tr>
   </table>
 </div>
