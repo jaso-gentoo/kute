@@ -1,3 +1,4 @@
+
 name: Release
 
 on:
@@ -278,27 +279,123 @@ jobs:
           cp -L /ucrt64/bin/libcrypto-3-x64.dll dist/ 2>/dev/null || true
           cp -L /ucrt64/bin/libssl-3-x64.dll dist/ 2>/dev/null || true
 
+      - name: Generate SHA-256 manifest
+        run: |
+          cd dist
+          find . -type f ! -name manifest.sha256 -print0 | sort -z | xargs -0 sha256sum > manifest.sha256
+          cat manifest.sha256
+
+      - name: Create integrity checker
+        shell: bash
+        run: |
+          cat > verify.ps1 <<'PS1'
+          param([Parameter(Mandatory=$true)][string]$Root, [Parameter(Mandatory=$true)][string]$ExpectedManifestHash)
+
+          try {
+              $rootPath = [System.IO.Path]::GetFullPath($Root)
+              $manifest = Join-Path $rootPath 'manifest.sha256'
+
+              if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
+                  exit 1
+              }
+
+              $actualManifestHash = (Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash.ToLowerInvariant()
+
+              if ($actualManifestHash -ne $ExpectedManifestHash.ToLowerInvariant()) {
+                  exit 1
+              }
+
+              foreach ($line in [System.IO.File]::ReadLines($manifest)) {
+                  if ([string]::IsNullOrWhiteSpace($line)) {
+                      continue
+                  }
+
+                  if ($line -notmatch '^([0-9a-fA-F]{64})\s+\*?(.*)$') {
+                      exit 1
+                  }
+
+                  $expected = $Matches[1].ToLowerInvariant()
+                  $relative = $Matches[2].Trim()
+
+                  if ([string]::IsNullOrWhiteSpace($relative)) {
+                      exit 1
+                  }
+
+                  $filePath = [System.IO.Path]::GetFullPath((Join-Path $rootPath $relative))
+                  $prefix = $rootPath.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
+
+                  if (-not $filePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                      exit 1
+                  }
+
+                  if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
+                      exit 1
+                  }
+
+                  $actual = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
+
+                  if ($actual -ne $expected) {
+                      exit 1
+                  }
+              }
+
+              exit 0
+          }
+          catch {
+              exit 1
+          }
+          PS1
+
       - name: Build single exe with NSIS
         shell: bash
         run: |
           NSIS="/c/Program Files (x86)/NSIS/makensis.exe"
           [ -f "$NSIS" ] || exit 1
-          printf '%s\n' \
-            'Unicode true' \
-            'SilentInstall silent' \
-            'RequestExecutionLevel user' \
-            'SetCompressor /SOLID lzma' \
-            'SetCompressorDictSize 64' \
-            'OutFile "kute-windows-x86_64.exe"' \
-            'Icon "packaging\kute.ico"' \
-            '' \
-            'Section' \
-            'RMDir /r "$LOCALAPPDATA\kute"' \
-            'SetOutPath "$LOCALAPPDATA\kute"' \
-            'File /r "dist\*"' \
-            'Exec '"'"'"$LOCALAPPDATA\kute\kute.exe"'"'"'' \
-            'SectionEnd' \
-            > kute.nsi
+          MANIFEST_HASH="$(sha256sum dist/manifest.sha256 | awk '{print $1}')"
+          printf '!define MANIFEST_HASH "%s"\n' "$MANIFEST_HASH" > kute.nsi
+
+          cat >> kute.nsi <<'NSI'
+          Unicode true
+          SilentInstall silent
+          RequestExecutionLevel user
+          SetCompressor /SOLID lzma
+          SetCompressorDictSize 64
+          OutFile "kute-windows-x86_64.exe"
+          Icon "packaging\kute.ico"
+          InstallDir "$LOCALAPPDATA\kute"
+          ShowInstDetails nevershow
+          AutoCloseWindow true
+
+          Section
+            SetOutPath "$PLUGINSDIR"
+            File /oname=verify.ps1 "verify.ps1"
+
+            CreateDirectory "$INSTDIR"
+
+            ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\verify.ps1" "$INSTDIR\app" "${MANIFEST_HASH}"' $0
+            StrCmp $0 0 launch_app
+
+            RMDir /r "$INSTDIR\app"
+            CreateDirectory "$INSTDIR\app"
+            SetOutPath "$INSTDIR\app"
+            File /r "dist\*"
+
+            IfErrors install_failed
+
+            ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\verify.ps1" "$INSTDIR\app" "${MANIFEST_HASH}"' $0
+            StrCmp $0 0 launch_app
+
+          install_failed:
+            MessageBox MB_ICONSTOP|MB_OK "kute could not be installed or verified. Check free disk space and try again."
+            Goto done
+
+          launch_app:
+            Exec '"$INSTDIR\app\kute.exe"'
+
+          done:
+          SectionEnd
+          NSI
+
           "$NSIS" kute.nsi
           [ -f "kute-windows-x86_64.exe" ] || exit 1
           ls -la kute-windows-x86_64.exe
