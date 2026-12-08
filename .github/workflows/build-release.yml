@@ -35,7 +35,7 @@ jobs:
             libtag1-dev libgl1-mesa-dev \
             libwayland-dev libxkbcommon-dev \
             cmake ninja-build patchelf desktop-file-utils \
-            libfuse2 wget curl file imagemagick
+            libfuse2 wget curl file imagemagick appstream
 
       - name: Configure
         run: |
