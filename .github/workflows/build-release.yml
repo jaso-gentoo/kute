@@ -1,4 +1,3 @@
-
 name: Release
 
 on:
@@ -16,7 +15,7 @@ jobs:
   linux:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
@@ -32,10 +31,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            libtag1-dev libgl1-mesa-dev \
+            appstream libtag1-dev libgl1-mesa-dev \
             libwayland-dev libxkbcommon-dev \
             cmake ninja-build patchelf desktop-file-utils \
-            libfuse2 wget curl file imagemagick appstream
+            libfuse2 wget curl file imagemagick
 
       - name: Configure
         run: |
@@ -112,27 +111,27 @@ jobs:
             --desktop-file AppDir/usr/share/applications/kute-qt.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
 
-          rm -f AppDir/usr/lib/libwayland-client.so*  || true
-          rm -f AppDir/usr/lib/libwayland-cursor.so*  || true
-          rm -f AppDir/usr/lib/libwayland-egl.so*     || true
-          rm -f AppDir/usr/lib/libwayland-server.so*  || true
-          rm -f AppDir/usr/lib/libxkbcommon.so*       || true
-          rm -f AppDir/usr/lib/libxkbcommon-x11.so*   || true
-          rm -f AppDir/usr/lib/libEGL.so*             || true
-          rm -f AppDir/usr/lib/libGL.so*              || true
-          rm -f AppDir/usr/lib/libGLX.so*             || true
-          rm -f AppDir/usr/lib/libGLdispatch.so*      || true
-          rm -f AppDir/usr/lib/libpulse.so*           || true
-          rm -f AppDir/usr/lib/libpulsecommon*.so     || true
+          rm -f AppDir/usr/lib/libwayland-client.so* || true
+          rm -f AppDir/usr/lib/libwayland-cursor.so* || true
+          rm -f AppDir/usr/lib/libwayland-egl.so* || true
+          rm -f AppDir/usr/lib/libwayland-server.so* || true
+          rm -f AppDir/usr/lib/libxkbcommon.so* || true
+          rm -f AppDir/usr/lib/libxkbcommon-x11.so* || true
+          rm -f AppDir/usr/lib/libEGL.so* || true
+          rm -f AppDir/usr/lib/libGL.so* || true
+          rm -f AppDir/usr/lib/libGLX.so* || true
+          rm -f AppDir/usr/lib/libGLdispatch.so* || true
+          rm -f AppDir/usr/lib/libpulse.so* || true
+          rm -f AppDir/usr/lib/libpulsecommon*.so || true
 
-          rm -f AppDir/usr/lib/libgtk-3.so*    || true
-          rm -f AppDir/usr/lib/libgdk-3.so*    || true
+          rm -f AppDir/usr/lib/libgtk-3.so* || true
+          rm -f AppDir/usr/lib/libgdk-3.so* || true
           rm -f AppDir/usr/lib/libgdk_pixbuf*.so* || true
-          rm -f AppDir/usr/lib/libpango*.so*   || true
-          rm -f AppDir/usr/lib/libcairo*.so*   || true
-          rm -f AppDir/usr/lib/libatk*.so*     || true
-          rm -f AppDir/usr/lib/libgio*.so*     || true
-          rm -f AppDir/usr/lib/libglib*.so*    || true
+          rm -f AppDir/usr/lib/libpango*.so* || true
+          rm -f AppDir/usr/lib/libcairo*.so* || true
+          rm -f AppDir/usr/lib/libatk*.so* || true
+          rm -f AppDir/usr/lib/libgio*.so* || true
+          rm -f AppDir/usr/lib/libglib*.so* || true
           rm -f AppDir/usr/lib/libgobject*.so* || true
 
       - name: Build AppImage
@@ -155,7 +154,7 @@ jobs:
           ls -la kute-x86_64.AppImage
 
       - name: Upload Linux artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: linux-appimage
           path: kute-x86_64.AppImage
@@ -166,7 +165,7 @@ jobs:
       run:
         shell: msys2 {0}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Install NSIS
         shell: pwsh
@@ -259,7 +258,7 @@ jobs:
       - name: Copy imageformats deps
         run: |
           cp -L /ucrt64/bin/libjpeg*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libpng*.dll  dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libpng*.dll dist/ 2>/dev/null || true
           cp -L /ucrt64/bin/libpng16*.dll dist/ 2>/dev/null || true
           cp -L /ucrt64/bin/libtiff*.dll dist/ 2>/dev/null || true
           cp -L /ucrt64/bin/libwebp*.dll dist/ 2>/dev/null || true
@@ -268,7 +267,6 @@ jobs:
           cp -L /ucrt64/bin/zlib*.dll dist/ 2>/dev/null || true
 
       - name: Create qt.conf
-        shell: bash
         run: |
           printf '%s\n' '[Paths]' 'Prefix=./' 'Plugins=./' 'Qml2Imports=./qml' > dist/qt.conf
 
@@ -279,82 +277,17 @@ jobs:
           cp -L /ucrt64/bin/libcrypto-3-x64.dll dist/ 2>/dev/null || true
           cp -L /ucrt64/bin/libssl-3-x64.dll dist/ 2>/dev/null || true
 
-      - name: Generate SHA-256 manifest
-        run: |
-          cd dist
-          find . -type f ! -name manifest.sha256 -print0 | sort -z | xargs -0 sha256sum > manifest.sha256
-          cat manifest.sha256
-
-      - name: Create integrity checker
-        shell: bash
-        run: |
-          cat > verify.ps1 <<'PS1'
-          param([Parameter(Mandatory=$true)][string]$Root, [Parameter(Mandatory=$true)][string]$ExpectedManifestHash)
-
-          try {
-              $rootPath = [System.IO.Path]::GetFullPath($Root)
-              $manifest = Join-Path $rootPath 'manifest.sha256'
-
-              if (-not (Test-Path -LiteralPath $manifest -PathType Leaf)) {
-                  exit 1
-              }
-
-              $actualManifestHash = (Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash.ToLowerInvariant()
-
-              if ($actualManifestHash -ne $ExpectedManifestHash.ToLowerInvariant()) {
-                  exit 1
-              }
-
-              foreach ($line in [System.IO.File]::ReadLines($manifest)) {
-                  if ([string]::IsNullOrWhiteSpace($line)) {
-                      continue
-                  }
-
-                  if ($line -notmatch '^([0-9a-fA-F]{64})\s+\*?(.*)$') {
-                      exit 1
-                  }
-
-                  $expected = $Matches[1].ToLowerInvariant()
-                  $relative = $Matches[2].Trim()
-
-                  if ([string]::IsNullOrWhiteSpace($relative)) {
-                      exit 1
-                  }
-
-                  $filePath = [System.IO.Path]::GetFullPath((Join-Path $rootPath $relative))
-                  $prefix = $rootPath.TrimEnd([System.IO.Path]::DirectorySeparatorChar) + [System.IO.Path]::DirectorySeparatorChar
-
-                  if (-not $filePath.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
-                      exit 1
-                  }
-
-                  if (-not (Test-Path -LiteralPath $filePath -PathType Leaf)) {
-                      exit 1
-                  }
-
-                  $actual = (Get-FileHash -LiteralPath $filePath -Algorithm SHA256).Hash.ToLowerInvariant()
-
-                  if ($actual -ne $expected) {
-                      exit 1
-                  }
-              }
-
-              exit 0
-          }
-          catch {
-              exit 1
-          }
-          PS1
-
       - name: Build single exe with NSIS
         shell: bash
+        env:
+          APP_VERSION: ${{ github.event.inputs.version }}
         run: |
           NSIS="/c/Program Files (x86)/NSIS/makensis.exe"
           [ -f "$NSIS" ] || exit 1
-          MANIFEST_HASH="$(sha256sum dist/manifest.sha256 | awk '{print $1}')"
-          printf '!define MANIFEST_HASH "%s"\n' "$MANIFEST_HASH" > kute.nsi
 
-          cat >> kute.nsi <<'NSI'
+          {
+            printf '!define APP_VERSION "%s"\n' "$APP_VERSION"
+            cat <<'NSI'
           Unicode true
           SilentInstall silent
           RequestExecutionLevel user
@@ -367,41 +300,48 @@ jobs:
           AutoCloseWindow true
 
           Section
-            SetOutPath "$PLUGINSDIR"
-            File /oname=verify.ps1 "verify.ps1"
-
             CreateDirectory "$INSTDIR"
 
-            ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\verify.ps1" "$INSTDIR\app" "${MANIFEST_HASH}"' $0
-            StrCmp $0 0 launch_app
+            IfFileExists "$INSTDIR\app\version.txt" check_version extract
 
+          check_version:
+            FileOpen $0 "$INSTDIR\app\version.txt" r
+            IfErrors extract
+            FileRead $0 $1
+            FileClose $0
+            StrCmp $1 "${APP_VERSION}" launch_app extract
+
+          extract:
             RMDir /r "$INSTDIR\app"
             CreateDirectory "$INSTDIR\app"
             SetOutPath "$INSTDIR\app"
+            ClearErrors
             File /r "dist\*"
+            IfErrors extraction_failed
 
-            IfErrors install_failed
-
-            ExecWait '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoLogo -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "$PLUGINSDIR\verify.ps1" "$INSTDIR\app" "${MANIFEST_HASH}"' $0
-            StrCmp $0 0 launch_app
-
-          install_failed:
-            MessageBox MB_ICONSTOP|MB_OK "kute could not be installed or verified. Check free disk space and try again."
-            Goto done
+            FileOpen $0 "$INSTDIR\app\version.txt" w
+            IfErrors extraction_failed
+            FileWrite $0 "${APP_VERSION}"
+            FileClose $0
 
           launch_app:
             Exec '"$INSTDIR\app\kute.exe"'
+            Goto done
+
+          extraction_failed:
+            MessageBox MB_ICONSTOP|MB_OK "kute extraction failed. Check Windows security software and folder permissions."
 
           done:
           SectionEnd
           NSI
+          } > kute.nsi
 
           "$NSIS" kute.nsi
           [ -f "kute-windows-x86_64.exe" ] || exit 1
           ls -la kute-windows-x86_64.exe
 
       - name: Upload Windows artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: windows-portable
           path: kute-windows-x86_64.exe
@@ -412,14 +352,16 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v6
         with:
           path: downloads/
 
       - name: Extract changelog section
         id: changelog
+        env:
+          VERSION: ${{ github.event.inputs.version }}
         run: |
           python3 - <<'PY'
           import os, re, pathlib
@@ -429,7 +371,7 @@ jobs:
           pattern = re.compile(rf"^##\s+{re.escape(version)}(?=\s|$).*?$", re.MULTILINE)
           m = pattern.search(text)
           if not m:
-              print("::warning::No changelog section found for", version)
+              print("::notice::No changelog section found for", version)
               body = f"_No changelog entry for {version}._"
           else:
               start = m.start()
@@ -439,23 +381,23 @@ jobs:
               body = text[start:end].strip()
 
           out = pathlib.Path("release_body.md")
-          out.write_text(body + "\n\n---\n"
+          out.write_text(
+              body + "\n\n---\n"
               f"Build from commit `{os.environ['GITHUB_SHA']}`.\n"
               f"Version embedded in binary: `{version}`\n",
-              encoding="utf-8")
+              encoding="utf-8"
+          )
           PY
-        env:
-          VERSION: ${{ github.event.inputs.version }}
 
       - name: Delete existing release if present
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete "${{ github.event.inputs.version }}" \
-            --repo ${{ github.repository }} --yes --cleanup-tag 2>/dev/null || true
+            --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
 
       - name: Create release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.version }}
           name: "kute ${{ github.event.inputs.version }}"
