@@ -41,6 +41,10 @@ QVariant SearchResultsModel::data(const QModelIndex &index, int role) const {
         return item.value(QStringLiteral("duration"));
     case ThumbnailRole:
         return item.value(QStringLiteral("thumbnail"));
+    case ThumbnailWidthRole:
+        return item.value(QStringLiteral("thumbnailWidth"));
+    case ThumbnailHeightRole:
+        return item.value(QStringLiteral("thumbnailHeight"));
     default:
         return {};
     }
@@ -52,7 +56,9 @@ QHash<int, QByteArray> SearchResultsModel::roleNames() const {
         {TitleRole, "title"},
         {CreatorRole, "creator"},
         {DurationRole, "duration"},
-        {ThumbnailRole, "thumbnail"}
+        {ThumbnailRole, "thumbnail"},
+        {ThumbnailWidthRole, "thumbnailWidth"},
+        {ThumbnailHeightRole, "thumbnailHeight"}
     };
 }
 
@@ -428,6 +434,9 @@ QVariantList MusicSearchManager::parseSearchResults(const QByteArray &data) cons
         if (creator.isEmpty())
             creator = item.value(QStringLiteral("channel")).toString();
 
+        if (creator.isEmpty())
+            creator = item.value(QStringLiteral("channel_name")).toString();
+
         result.insert(QStringLiteral("creator"), creator);
 
         result.insert(
@@ -437,8 +446,11 @@ QVariantList MusicSearchManager::parseSearchResults(const QByteArray &data) cons
 
         result.insert(
             QStringLiteral("thumbnail"),
-            QStringLiteral("https://i.ytimg.com/vi/%1/mqdefault.jpg").arg(id)
+            QStringLiteral("https://img.youtube.com/vi/%1/mqdefault.jpg").arg(id)
         );
+
+        result.insert(QStringLiteral("thumbnailWidth"), 320);
+        result.insert(QStringLiteral("thumbnailHeight"), 180);
 
         found.append(result);
     }
@@ -729,8 +741,7 @@ void MusicSearchManager::processError(QProcess::ProcessError error) {
     setError(QStringLiteral("Could not start yt-dlp. Check that it is installed."));
     setStatus({});
 
-    if (operation == Operation::Search ||
-        operation == Operation::SearchMore) {
+    if (operation == Operation::Search || operation == Operation::SearchMore) {
         m_loadingMore = false;
         setSearching(false);
     }

@@ -19,7 +19,9 @@ public:
         TitleRole,
         CreatorRole,
         DurationRole,
-        ThumbnailRole
+        ThumbnailRole,
+        ThumbnailWidthRole,
+        ThumbnailHeightRole
     };
 
     explicit SearchResultsModel(QObject *parent = nullptr);

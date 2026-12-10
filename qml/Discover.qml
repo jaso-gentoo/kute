@@ -1,7 +1,9 @@
 
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Effects
 import QtQuick.Layouts
+import Qt5Compat.GraphicalEffects
 
 Item {
     id: root
@@ -544,23 +546,58 @@ Item {
                             required property int duration
                             required property string thumbnail
 
+                            readonly property bool isCurrent:
+                                searchManager.previewingUrl === identifier
+
                             width: resultsView.width - resultsScrollBar.width
                             height: 45
                             radius: 7
+                            color: "transparent"
 
-                            color: rowMouse.containsMouse
-                                ? Qt.rgba(
-                                    theme.onSurface.r,
-                                    theme.onSurface.g,
-                                    theme.onSurface.b,
-                                    0.055
-                                )
-                                : "transparent"
+                            Rectangle {
+                                id: rowBg
 
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: 140
-                                    easing.type: Easing.OutCubic
+                                anchors.fill: parent
+                                anchors.margins: 2
+                                radius: 7
+
+                                color: resultItem.isCurrent
+                                    ? theme.primary
+                                    : (rowMouse.containsMouse ? theme.onSurface : "transparent")
+
+                                opacity: resultItem.isCurrent
+                                    ? 0.14
+                                    : (rowMouse.containsMouse ? 0.055 : 0)
+
+                                Behavior on opacity {
+                                    NumberAnimation {
+                                        duration: 180
+                                        easing.type: Easing.OutCubic
+                                    }
+                                }
+
+                                Behavior on color {
+                                    ColorAnimation {
+                                        duration: 180
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                anchors.left: rowBg.left
+                                anchors.verticalCenter: parent.verticalCenter
+                                anchors.leftMargin: 2
+                                width: 3
+                                height: resultItem.isCurrent ? 16 : 0
+                                radius: 2
+                                color: theme.primary
+
+                                Behavior on height {
+                                    NumberAnimation {
+                                        duration: 280
+                                        easing.type: Easing.OutBack
+                                        easing.overshoot: 2.0
+                                    }
                                 }
                             }
 
@@ -581,108 +618,80 @@ Item {
                             }
 
                             RowLayout {
-                                anchors.fill: parent
-                                anchors.leftMargin: 5
-                                anchors.rightMargin: 5
+                                anchors.fill: rowBg
+                                anchors.leftMargin: 10
+                                anchors.rightMargin: 7
                                 spacing: 7
                                 z: 1
 
-                                Item {
-                                    Layout.preferredWidth: 53
-                                    Layout.preferredHeight: 34
+                            Item {
+                                id: coverContainer
 
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: 5
-                                        color: theme.surfaceVariant
-                                        clip: true
-                                    }
+                                width: 80
+                                height: 45
+                                clip: true
 
-                                    Image {
-                                        id: coverImage
-
-                                        anchors.fill: parent
-                                        source: resultItem.thumbnail
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                        cache: true
-                                        sourceSize.width: 160
-                                        sourceSize.height: 90
-                                        visible: status === Image.Ready
-                                    }
-
-                                    Icon {
-                                        anchors.centerIn: parent
-                                        glyph: ""
-                                        iconSize: 17
-                                        iconColor: theme.outline
-                                        visible: coverImage.status !== Image.Ready
-                                    }
-
-                                    Rectangle {
-                                        anchors.fill: parent
-                                        radius: 5
-                                        color: "#000000"
-                                        opacity: rowMouse.containsMouse ||
-                                                searchManager.previewingUrl === resultItem.identifier
-                                            ? 0.38
-                                            : 0
-
-                                        Behavior on opacity {
-                                            NumberAnimation {
-                                                duration: 140
-                                            }
-                                        }
-
-                                        Icon {
-                                            anchors.centerIn: parent
-
-                                            glyph: searchManager.previewingUrl === resultItem.identifier &&
-                                                   searchManager.previewing &&
-                                                   library.isPlaying
-                                                ? ""
-                                                : ""
-
-                                            iconSize: 15
-                                            iconColor: "white"
-
-                                            opacity: rowMouse.containsMouse ||
-                                                     searchManager.previewingUrl === resultItem.identifier
-                                                ? 1
-                                                : 0
-
-                                            Behavior on opacity {
-                                                NumberAnimation {
-                                                    duration: 130
-                                                }
-                                            }
-                                        }
-                                    }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: 6
+                                    color: "#252525"
                                 }
+
+                                Image {
+                                    id: coverImage
+
+                                    anchors.fill: parent
+                                    source: resultItem.thumbnail
+                                    fillMode: Image.PreserveAspectFit
+                                    asynchronous: true
+                                    cache: true
+                                    sourceSize.width: 320
+                                    sourceSize.height: 180
+                                }
+                            }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 2
 
                                     Text {
+                                        id: resultTitle
+
                                         Layout.fillWidth: true
 
                                         text: resultItem.title
-
-                                        color: searchManager.previewingUrl === resultItem.identifier
+                                        color: resultItem.isCurrent
                                             ? theme.primary
                                             : theme.onSurface
 
                                         font.pixelSize: 10
-                                        font.weight: Font.Medium
+                                        font.weight: resultItem.isCurrent
+                                            ? Font.DemiBold
+                                            : Font.Medium
+
                                         elide: Text.ElideRight
+                                        transformOrigin: Item.Left
+                                        scale: resultItem.isCurrent ? 1.08 : 1.0
+
+                                        Behavior on color {
+                                            ColorAnimation {
+                                                duration: 220
+                                            }
+                                        }
+
+                                        Behavior on scale {
+                                            NumberAnimation {
+                                                duration: 260
+                                                easing.type: Easing.OutCubic
+                                            }
+                                        }
                                     }
 
                                     Text {
                                         Layout.fillWidth: true
 
                                         text: {
-                                            const creatorName = resultItem.creator || "YouTube"
+                                            const creatorName = resultItem.creator.trim()
                                             const trackDuration = Number(resultItem.duration || 0)
 
                                             if (trackDuration <= 0)
@@ -692,7 +701,9 @@ Item {
                                             const seconds = Math.floor(trackDuration % 60)
                                                 .toString().padStart(2, "0")
 
-                                            return creatorName + " · " + minutes + ":" + seconds
+                                            return creatorName.length > 0
+                                                ? creatorName + " · " + minutes + ":" + seconds
+                                                : minutes + ":" + seconds
                                         }
 
                                         color: theme.outline
