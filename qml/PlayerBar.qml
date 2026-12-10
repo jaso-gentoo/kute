@@ -769,7 +769,7 @@ Rectangle {
                                 width: parent.width
                                 height: Math.max(2, level * parent.height)
                                 radius: width / 2
-                                color: theme.onSurface
+                                color: theme.primary
                                 Behavior on height {
                                     NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
                                 }
@@ -785,14 +785,14 @@ Rectangle {
                     anchors.verticalCenter: parent.verticalCenter
                     height: volHover.hovered ? 6 : 4
                     radius: height / 2
-                    color: theme.surfaceVariant
+                    color: theme.background
                     Behavior on height { NumberAnimation { duration: 180 } }
 
                     Rectangle {
                         width: parent.width * volArea.vol
                         height: parent.height
                         radius: parent.radius
-                        color: theme.onSurface
+                        color: theme.primary
                     }
                 }
 
@@ -800,7 +800,7 @@ Rectangle {
                     width: volHover.hovered || volMouse.pressed ? 10 : 0
                     height: width
                     radius: width / 2
-                    color: theme.onSurface
+                    color: theme.primary
                     x: volBar.x + volBar.width * volArea.vol - width / 2
                     y: volBar.y + volBar.height / 2 - height / 2
                     Behavior on width {
