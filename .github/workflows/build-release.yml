@@ -25,7 +25,7 @@ jobs:
           host: 'linux'
           target: 'desktop'
           arch: 'linux_gcc_64'
-          modules: 'qtmultimedia qt5compat'
+          modules: 'qtmultimedia qt5compat qtshadertools'
           cache: true
 
       - name: Install system deps
@@ -106,11 +106,26 @@ jobs:
           cp -v "$QTDIR"/plugins/wayland-graphics-integration-client/*.so AppDir/usr/plugins/wayland-graphics-integration-client/ 2>/dev/null || true
           cp -v "$QTDIR"/lib/libQt6Wayland*.so* AppDir/usr/lib/
 
+          SHADERTOOLS="$(find "$QTDIR" -name 'libQt6ShaderTools.so*' -type f -o -name 'libQt6ShaderTools.so*' -type l | head -n 1)"
+
+          if [ -z "$SHADERTOOLS" ]; then
+            echo "Qt6ShaderTools library was not found"
+            find "$QTDIR" -iname '*shadertools*' -print
+            exit 1
+          fi
+
+          cp -av "$QTDIR"/lib/libQt6ShaderTools.so* AppDir/usr/lib/
+
+          test -e AppDir/usr/lib/libQt6ShaderTools.so.6
+
+          echo "Bundled ShaderTools:"
+          ls -l AppDir/usr/lib/libQt6ShaderTools.so*
+
       - name: Fill AppDir with linuxdeploy
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
           QML_SOURCES_PATHS: ${{ github.workspace }}/qml
-          EXTRA_QT_MODULES: "multimedia;dbus;qt5compat"
+          EXTRA_QT_MODULES: "multimedia;dbus;qt5compat;shadertools"
           EXTRA_QT_PLUGINS: "platformthemes"
         run: |
           set -e
@@ -128,6 +143,25 @@ jobs:
           if ! find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print -quit | grep -q .; then
             echo "Qt5Compat.GraphicalEffects was not deployed"
             find AppDir \( -iname '*graphicaleffects*' -o -iname '*qt5compat*' \) -print
+            exit 1
+          fi
+
+          cp -av "$QTDIR"/lib/libQt6ShaderTools.so* AppDir/usr/lib/
+
+          test -e AppDir/usr/lib/libQt6ShaderTools.so.6
+
+          echo "Checking GraphicalEffects dependencies:"
+          PLUGIN="$(find AppDir -name libqtgraphicaleffectsprivateplugin.so -print -quit)"
+
+          if [ -z "$PLUGIN" ]; then
+            echo "GraphicalEffects private plugin was not found"
+            exit 1
+          fi
+
+          LD_LIBRARY_PATH="$PWD/AppDir/usr/lib:$QTDIR/lib" ldd "$PLUGIN"
+
+          if ! LD_LIBRARY_PATH="$PWD/AppDir/usr/lib:$QTDIR/lib" ldd "$PLUGIN" | grep -F "$PWD/AppDir/usr/lib/libQt6ShaderTools.so"; then
+            echo "GraphicalEffects is not using bundled Qt6ShaderTools"
             exit 1
           fi
 
@@ -292,6 +326,9 @@ jobs:
 
           echo "FFmpeg libraries:"
           find AppDir/usr/lib \( -name 'libavcodec.so*' -o -name 'libavformat.so*' -o -name 'libavutil.so*' \) -printf '%f %s bytes\n' | sort
+
+          echo "ShaderTools libraries:"
+          find AppDir -name 'libQt6ShaderTools.so*' -printf '%p %s bytes\n'
 
           echo "Qt5Compat deployment:"
           find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print
