@@ -188,7 +188,7 @@ Rectangle {
             switch (theme.navBarPosition) {
                 case "center": return Math.max(margin, (rail.height - h) / 2)
                 case "bottom": return Math.max(margin, rail.height - h - margin)
-                default:       return margin
+                default: return margin
             }
         }
 
@@ -215,6 +215,16 @@ Rectangle {
             onClicked: {
                 rail.currentIndex = 1
                 rail.pageChanged(2)
+            }
+        }
+
+        RailBtn {
+            glyph: ""
+            tip: "Discover (Ctrl+3)"
+            active: rail.currentIndex === 2
+            onClicked: {
+                rail.currentIndex = 2
+                rail.pageChanged(4)
             }
         }
 
@@ -275,9 +285,7 @@ Rectangle {
                     panelMenu.menuOpen = true
                     closeTimer.stop()
                 }
-                onExited: {
-                    closeTimer.restart()
-                }
+                onExited: closeTimer.restart()
             }
         }
     }
@@ -319,7 +327,7 @@ Rectangle {
         z: 1000000
 
         Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
-        Behavior on scale   { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
+        Behavior on scale { NumberAnimation { duration: 220; easing.type: Easing.OutBack; easing.overshoot: 1.6 } }
 
         Rectangle {
             anchors.fill: parent
@@ -349,17 +357,21 @@ Rectangle {
                 spacing: 4
 
                 MenuItemBtn { icon: ""; label: "Settings"; onClicked: rail.settingsRequested() }
-                MenuItemBtn { icon: ""; label: "Search";   onClicked: rail.searchRequested() }
+                MenuItemBtn { icon: ""; label: "Search"; onClicked: rail.searchRequested() }
                 MenuItemBtn { icon: ""; label: "Metadata"; onClicked: rail.metadataRequested() }
-                MenuItemBtn { icon: ""; label: "Lyrics";   onClicked: rail.lyricsRequested() }
+                MenuItemBtn { icon: ""; label: "Lyrics"; onClicked: rail.lyricsRequested() }
             }
         }
 
         HoverHandler {
             id: menuHov
             onHoveredChanged: {
-                if (hovered) { panelMenu.menuOpen = true; closeTimer.stop() }
-                else closeTimer.restart()
+                if (hovered) {
+                    panelMenu.menuOpen = true
+                    closeTimer.stop()
+                } else {
+                    closeTimer.restart()
+                }
             }
         }
     }
@@ -374,6 +386,7 @@ Rectangle {
         height: panelMenu.height
         visible: panelMenu.menuOpen && panelMenu.opacity > 0.01
         z: 999999
+
         HoverHandler {
             id: bridgeHov
             onHoveredChanged: {

@@ -140,6 +140,8 @@ FocusScope {
                     Keys.onEnterPressed: { tab.handleEnter(); event.accepted = true }
 
                     HoverHandler { cursorShape: Qt.IBeamCursor }
+                    selectionColor: theme.primary
+                    selectedTextColor: theme.background
                 }
 
                 Item {

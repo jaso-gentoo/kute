@@ -22,6 +22,7 @@
 
 #include "ThemeManager.h"
 #include "Library.h"
+#include "MusicSearchManager.h"
 
 #ifdef Q_OS_LINUX
 #include "MprisController.h"
@@ -37,7 +38,7 @@ static QByteArray selfPath() {
     return QFile::symLinkTarget("/proc/self/exe").toUtf8();
 }
 
-static void reexecWithEnv(char *argv[]) {
+static void reexecWithEnv(char **argv) {
     setenv("QT_LOGGING_RULES", "qt.multimedia.*=false;qt.quick.*=false", 1);
     setenv("AV_LOG_FORCE_NOCOLOR", "1", 1);
     setenv("QT_MEDIA_BACKEND", "ffmpeg", 1);
@@ -58,16 +59,21 @@ static void reexecWithEnv(char *argv[]) {
     execv(path.constData(), argv);
 }
 #else
-static void reexecWithEnv(char *argv[]) { Q_UNUSED(argv) }
+static void reexecWithEnv(char **argv) {
+    Q_UNUSED(argv)
+}
 #endif
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+
 static void enableVT() {
     HANDLE h = GetStdHandle(STD_ERROR_HANDLE);
     if (h == INVALID_HANDLE_VALUE) return;
+
     DWORD mode = 0;
     if (!GetConsoleMode(h, &mode)) return;
+
     SetConsoleMode(h, mode | ENABLE_VIRTUAL_TERMINAL_PROCESSING);
 }
 #else
@@ -78,39 +84,42 @@ static QString logPath() {
     return QDir::tempPath() + "/kute_debug.log";
 }
 
-static const char *kReset  = "\033[0m";
-static const char *kDebug  = "\033[90m";
-static const char *kInfo   = "\033[36m";
-static const char *kWarn   = "\033[33m";
-static const char *kCrit   = "\033[91m";
-static const char *kFatal  = "\033[97;41m";
-static const char *kPlain  = "";
+static const char *kReset = "\033[0m";
+static const char *kDebug = "\033[90m";
+static const char *kInfo = "\033[36m";
+static const char *kWarn = "\033[33m";
+static const char *kCrit = "\033[91m";
+static const char *kFatal = "\033[97;41m";
+static const char *kPlain = "";
 
 static const char *colorFor(QtMsgType type) {
     switch (type) {
-        case QtDebugMsg:    return kDebug;
-        case QtInfoMsg:     return kInfo;
-        case QtWarningMsg:  return kWarn;
+        case QtDebugMsg: return kDebug;
+        case QtInfoMsg: return kInfo;
+        case QtWarningMsg: return kWarn;
         case QtCriticalMsg: return kCrit;
-        case QtFatalMsg:    return kFatal;
+        case QtFatalMsg: return kFatal;
     }
+
     return kPlain;
 }
 
 static const char *prefixFor(QtMsgType type) {
     switch (type) {
-        case QtDebugMsg:    return "DEBUG";
-        case QtInfoMsg:     return "INFO ";
-        case QtWarningMsg:  return "WARN ";
+        case QtDebugMsg: return "DEBUG";
+        case QtInfoMsg: return "INFO ";
+        case QtWarningMsg: return "WARN ";
         case QtCriticalMsg: return "CRIT ";
-        case QtFatalMsg:    return "FATAL";
+        case QtFatalMsg: return "FATAL";
     }
+
     return "     ";
 }
 
 static void writeToFile(const QString &line) {
     QFile f(logPath());
     if (!f.open(QIODevice::Append | QIODevice::Text)) return;
+
     QTextStream ts(&f);
     ts << QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss.zzz")
        << "  " << line << "\n";
@@ -134,12 +143,12 @@ static void msgHandler(QtMsgType type, const QMessageLogContext &, const QString
 
 static QString apiNameFrom(QSGRendererInterface::GraphicsApi api) {
     switch (api) {
-        case QSGRendererInterface::OpenGL:     return "OpenGL";
-        case QSGRendererInterface::Vulkan:     return "Vulkan";
+        case QSGRendererInterface::OpenGL: return "OpenGL";
+        case QSGRendererInterface::Vulkan: return "Vulkan";
         case QSGRendererInterface::Direct3D11: return "Direct3D11";
         case QSGRendererInterface::Direct3D12: return "Direct3D12";
-        case QSGRendererInterface::Metal:      return "Metal";
-        case QSGRendererInterface::Null:       return "Null";
+        case QSGRendererInterface::Metal: return "Metal";
+        case QSGRendererInterface::Null: return "Null";
         default: return QString();
     }
 }
@@ -147,17 +156,25 @@ static QString apiNameFrom(QSGRendererInterface::GraphicsApi api) {
 static bool focusIsTextInput() {
     QObject *focus = QGuiApplication::focusObject();
     if (!focus) return false;
+
     const QString cn = QString::fromLatin1(focus->metaObject()->className());
-    if (!cn.contains("TextInput") && !cn.contains("TextEdit") && !cn.contains("TextField"))
+
+    if (!cn.contains("TextInput") &&
+        !cn.contains("TextEdit") &&
+        !cn.contains("TextField")) {
         return false;
-    if (auto *item = qobject_cast<QQuickItem*>(focus)) {
+    }
+
+    if (auto *item = qobject_cast<QQuickItem *>(focus)) {
         return item->isVisible() && item->isEnabled();
     }
+
     return true;
 }
 
 class GlobalHotkeys : public QObject {
     Q_OBJECT
+
 public:
     explicit GlobalHotkeys(QObject *root, QObject *parent = nullptr)
         : QObject(parent), m_root(root) {}
@@ -167,7 +184,7 @@ protected:
         if (event->type() != QEvent::KeyPress)
             return QObject::eventFilter(obj, event);
 
-        auto *ke = static_cast<QKeyEvent*>(event);
+        auto *ke = static_cast<QKeyEvent *>(event);
         const int k = ke->key();
         const Qt::KeyboardModifiers mods = ke->modifiers();
 
@@ -179,38 +196,93 @@ protected:
         }
 
         if ((mods & Qt::ControlModifier) && !(mods & Qt::ShiftModifier)) {
-            if (k == Qt::Key_X) { QMetaObject::invokeMethod(m_root, "toggleMetadata",   Qt::DirectConnection); return true; }
-            if (k == Qt::Key_E) { QMetaObject::invokeMethod(m_root, "toggleSettings",   Qt::DirectConnection); return true; }
-            if (k == Qt::Key_F) { QMetaObject::invokeMethod(m_root, "toggleSearch",     Qt::DirectConnection); return true; }
-            if (k == Qt::Key_S) { QMetaObject::invokeMethod(m_root, "handleCtrlS",      Qt::DirectConnection); return true; }
-            if (k == Qt::Key_O) { QMetaObject::invokeMethod(m_root, "openFolderDialog", Qt::DirectConnection); return true; }
-            if (k == Qt::Key_D) { QMetaObject::invokeMethod(m_root, "toggleLyrics",     Qt::DirectConnection); return true; }
-            if (k == Qt::Key_Q) { QMetaObject::invokeMethod(m_root, "toggleInfoPanel",  Qt::DirectConnection); return true; }
-            if (k == Qt::Key_R) { QMetaObject::invokeMethod(m_root, "refreshLibrary",   Qt::DirectConnection); return true; }
-            if (k == Qt::Key_1) { QMetaObject::invokeMethod(m_root, "goToHome",         Qt::DirectConnection); return true; }
-            if (k == Qt::Key_2) { QMetaObject::invokeMethod(m_root, "goToArtists",      Qt::DirectConnection); return true; }
-            if (k == Qt::Key_W) { QMetaObject::invokeMethod(m_root, "toggleCurrentLike",Qt::DirectConnection); return true; }
+            if (k == Qt::Key_X) {
+                QMetaObject::invokeMethod(m_root, "toggleMetadata", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_E) {
+                QMetaObject::invokeMethod(m_root, "toggleSettings", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_F) {
+                QMetaObject::invokeMethod(m_root, "toggleSearch", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_S) {
+                QMetaObject::invokeMethod(m_root, "handleCtrlS", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_O) {
+                QMetaObject::invokeMethod(m_root, "openFolderDialog", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_D) {
+                QMetaObject::invokeMethod(m_root, "toggleLyrics", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_Q) {
+                QMetaObject::invokeMethod(m_root, "toggleInfoPanel", Qt::DirectConnection);
+                return true;
+            }
+
             if (k == Qt::Key_R) {
-                if (auto *ctx = QQmlEngine::contextForObject(m_root)) {
-                    QObject *lib = ctx->contextProperty("library").value<QObject*>();
-                    if (lib) QMetaObject::invokeMethod(lib, "refreshLibrary", Qt::DirectConnection);
-                }
+                QMetaObject::invokeMethod(m_root, "refreshLibrary", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_1) {
+                QMetaObject::invokeMethod(m_root, "goToHome", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_2) {
+                QMetaObject::invokeMethod(m_root, "goToArtists", Qt::DirectConnection);
+                return true;
+            }
+
+            if (k == Qt::Key_W) {
+                QMetaObject::invokeMethod(m_root, "toggleCurrentLike", Qt::DirectConnection);
                 return true;
             }
         }
 
-        if (!(mods & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier | Qt::ShiftModifier))) {
+        if (!(mods & (Qt::ControlModifier |
+                      Qt::AltModifier |
+                      Qt::MetaModifier |
+                      Qt::ShiftModifier))) {
             if (!focusIsTextInput()) {
-                if (k == Qt::Key_Up)    { QMetaObject::invokeMethod(m_root, "prevTrack",     Qt::DirectConnection); return true; }
-                if (k == Qt::Key_Down)  { QMetaObject::invokeMethod(m_root, "nextTrack",     Qt::DirectConnection); return true; }
-                if (k == Qt::Key_Left)  { QMetaObject::invokeMethod(m_root, "seekBackward",  Qt::DirectConnection); return true; }
-                if (k == Qt::Key_Right) { QMetaObject::invokeMethod(m_root, "seekForward",   Qt::DirectConnection); return true; }
+                if (k == Qt::Key_Up) {
+                    QMetaObject::invokeMethod(m_root, "prevTrack", Qt::DirectConnection);
+                    return true;
+                }
+
+                if (k == Qt::Key_Down) {
+                    QMetaObject::invokeMethod(m_root, "nextTrack", Qt::DirectConnection);
+                    return true;
+                }
+
+                if (k == Qt::Key_Left) {
+                    QMetaObject::invokeMethod(m_root, "seekBackward", Qt::DirectConnection);
+                    return true;
+                }
+
+                if (k == Qt::Key_Right) {
+                    QMetaObject::invokeMethod(m_root, "seekForward", Qt::DirectConnection);
+                    return true;
+                }
             }
         }
 
         if (k == Qt::Key_Space && mods == Qt::NoModifier) {
             if (focusIsTextInput())
                 return QObject::eventFilter(obj, event);
+
             QMetaObject::invokeMethod(m_root, "togglePlayPause", Qt::DirectConnection);
             return true;
         }
@@ -224,6 +296,7 @@ private:
 
 class GlobalClickMonitor : public QObject {
     Q_OBJECT
+
 public:
     explicit GlobalClickMonitor(QObject *root, QObject *parent = nullptr)
         : QObject(parent), m_root(root) {}
@@ -233,24 +306,32 @@ protected:
         if (event->type() == QEvent::MouseButtonRelease) {
             if (!m_root->property("floatingSearchOpen").toBool())
                 return QObject::eventFilter(obj, event);
-            auto *me = static_cast<QMouseEvent*>(event);
+
+            auto *me = static_cast<QMouseEvent *>(event);
+
             if (me->button() == Qt::LeftButton) {
                 const QPointF p = me->position();
-                QMetaObject::invokeMethod(m_root, "handleGlobalClick",
+
+                QMetaObject::invokeMethod(
+                    m_root,
+                    "handleGlobalClick",
                     Qt::DirectConnection,
                     Q_ARG(QVariant, QVariant(p.x())),
-                    Q_ARG(QVariant, QVariant(p.y())));
+                    Q_ARG(QVariant, QVariant(p.y()))
+                );
             }
         }
+
         return QObject::eventFilter(obj, event);
     }
+
 private:
     QObject *m_root;
 };
 
 #include "main.moc"
 
-int main(int argc, char *argv[]) {
+int main(int argc, char **argv) {
     enableVT();
     qInstallMessageHandler(msgHandler);
 
@@ -273,12 +354,16 @@ int main(int argc, char *argv[]) {
         qputenv("QT_MEDIA_BACKEND", "ffmpeg");
 
         QSettings rhiSettings("kute", "kute");
+
 #ifdef Q_OS_WIN
         const QString defaultBackend = "d3d11";
 #else
         const QString defaultBackend = "vulkan";
 #endif
-        const QString rhiBackend = rhiSettings.value("ui/renderBackend", defaultBackend).toString();
+
+        const QString rhiBackend =
+            rhiSettings.value("ui/renderBackend", defaultBackend).toString();
+
         if (rhiBackend == "opengl") {
             qputenv("QSG_RHI_BACKEND", "opengl");
         } else if (rhiBackend == "d3d11") {
@@ -294,18 +379,26 @@ int main(int argc, char *argv[]) {
         {
             const QString appDir = QCoreApplication::applicationDirPath();
             const QString mmDir = appDir + "/multimedia";
+
             SetDefaultDllDirectories(
                 LOAD_LIBRARY_SEARCH_APPLICATION_DIR |
                 LOAD_LIBRARY_SEARCH_SYSTEM32 |
-                LOAD_LIBRARY_SEARCH_USER_DIRS);
+                LOAD_LIBRARY_SEARCH_USER_DIRS
+            );
+
             AddDllDirectory(reinterpret_cast<LPCWSTR>(
-                QDir::toNativeSeparators(appDir).utf16()));
+                QDir::toNativeSeparators(appDir).utf16()
+            ));
+
             AddDllDirectory(reinterpret_cast<LPCWSTR>(
-                QDir::toNativeSeparators(mmDir).utf16()));
+                QDir::toNativeSeparators(mmDir).utf16()
+            ));
         }
 #endif
 
-        const int fontId = QFontDatabase::addApplicationFont(":/fonts/MaterialSymbolsRounded.ttf");
+        const int fontId =
+            QFontDatabase::addApplicationFont(":/fonts/MaterialSymbolsRounded.ttf");
+
         if (fontId < 0)
             emitLog(QtWarningMsg, "Material Symbols Rounded font not loaded");
 
@@ -315,6 +408,7 @@ int main(int argc, char *argv[]) {
 
         ThemeManager theme;
         Library library;
+        MusicSearchManager musicSearch;
 
 #ifdef Q_OS_LINUX
         MprisController mpris(&library);
@@ -323,11 +417,17 @@ int main(int argc, char *argv[]) {
         QQmlApplicationEngine engine;
         engine.rootContext()->setContextProperty("theme", &theme);
         engine.rootContext()->setContextProperty("library", &library);
+        engine.rootContext()->setContextProperty("musicSearch", &musicSearch);
 
-        QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed,
-                         &app, []() {
-            QCoreApplication::exit(-1);
-        }, Qt::QueuedConnection);
+        QObject::connect(
+            &engine,
+            &QQmlApplicationEngine::objectCreationFailed,
+            &app,
+            []() {
+                QCoreApplication::exit(-1);
+            },
+            Qt::QueuedConnection
+        );
 
         engine.loadFromModule("Kute", "Main");
 
@@ -338,34 +438,48 @@ int main(int argc, char *argv[]) {
 
         QObject *root = engine.rootObjects().first();
 
-        if (auto *win = qobject_cast<QQuickWindow*>(root)) {
+        if (auto *win = qobject_cast<QQuickWindow *>(root)) {
             win->setPersistentGraphics(false);
             win->setPersistentSceneGraph(false);
 
             auto tryUpdate = [win]() -> bool {
-                if (!win->property("activeRenderer").toString().isEmpty()) return true;
+                if (!win->property("activeRenderer").toString().isEmpty())
+                    return true;
+
                 if (auto *ri = win->rendererInterface()) {
                     const QString name = apiNameFrom(ri->graphicsApi());
+
                     if (!name.isEmpty()) {
                         win->setProperty("activeRenderer", name);
                         return true;
                     }
                 }
+
                 return false;
             };
 
-            QObject::connect(win, &QQuickWindow::sceneGraphInitialized, win, [tryUpdate]() {
+            QObject::connect(
+                win,
+                &QQuickWindow::sceneGraphInitialized,
+                win,
+                [tryUpdate]() {
+                    tryUpdate();
+                }
+            );
+
+            QTimer::singleShot(300, win, [tryUpdate]() {
                 tryUpdate();
             });
 
-            QTimer::singleShot(300, win, [tryUpdate]() { tryUpdate(); });
-            QTimer::singleShot(1000, win, [tryUpdate]() { tryUpdate(); });
+            QTimer::singleShot(1000, win, [tryUpdate]() {
+                tryUpdate();
+            });
         }
 
-        GlobalHotkeys *hk = new GlobalHotkeys(root, &app);
+        auto *hk = new GlobalHotkeys(root, &app);
         app.installEventFilter(hk);
 
-        GlobalClickMonitor *cm = new GlobalClickMonitor(root, &app);
+        auto *cm = new GlobalClickMonitor(root, &app);
         app.installEventFilter(cm);
 
         return app.exec();

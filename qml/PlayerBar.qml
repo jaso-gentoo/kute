@@ -1,3 +1,4 @@
+
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -64,10 +65,11 @@ Rectangle {
         return t.length > 34 ? t.substring(0, 32) + "…" : t
     }
 
+    readonly property bool showLikeButton: library.hasCurrent && library.currentAlbum !== "YouTube"
+
     readonly property bool currentLiked: {
         library.likedRevision
-        library.currentIndex
-        return library.isCurrentLiked()
+        return library.hasCurrent && library.isCurrentLiked()
     }
 
     RowLayout {
@@ -283,20 +285,20 @@ Rectangle {
                 onPhWChanged: requestPaint()
 
                 onHoveringChanged: {
-                    lineWAnim.to  = hovering ? 4 : 3
+                    lineWAnim.to = hovering ? 4 : 3
                     maxAmpAnim.to = hovering ? 4 : 3
-                    phHAnim.to    = hovering ? 16 : 12
-                    phWAnim.to    = hovering ? 6 : 4
+                    phHAnim.to = hovering ? 16 : 12
+                    phWAnim.to = hovering ? 6 : 4
                     lineWAnim.restart()
                     maxAmpAnim.restart()
                     phHAnim.restart()
                     phWAnim.restart()
                 }
 
-                NumberAnimation { id: lineWAnim;  target: progressBar; property: "lineW";  duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { id: lineWAnim; target: progressBar; property: "lineW"; duration: 180; easing.type: Easing.OutCubic }
                 NumberAnimation { id: maxAmpAnim; target: progressBar; property: "maxAmp"; duration: 180; easing.type: Easing.OutCubic }
-                NumberAnimation { id: phHAnim;    target: progressBar; property: "phH";    duration: 180; easing.type: Easing.OutCubic }
-                NumberAnimation { id: phWAnim;    target: progressBar; property: "phW";    duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { id: phHAnim; target: progressBar; property: "phH"; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation { id: phWAnim; target: progressBar; property: "phW"; duration: 180; easing.type: Easing.OutCubic }
 
                 Timer {
                     interval: 50
@@ -426,13 +428,32 @@ Rectangle {
 
             Rectangle {
                 id: likeBtn
-                Layout.preferredWidth: 30
+                Layout.preferredWidth: bar.showLikeButton ? 30 : 0
+                Layout.minimumWidth: 0
+                Layout.maximumWidth: 30
                 Layout.preferredHeight: 30
                 Layout.alignment: Qt.AlignVCenter
                 radius: 8
+                clip: true
+
+                visible: bar.showLikeButton || opacity > 0.01
                 enabled: library.hasCurrent
-                opacity: library.hasCurrent ? 1.0 : 0.35
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                opacity: bar.showLikeButton ? 1 : 0
+
+                Behavior on Layout.preferredWidth {
+                    NumberAnimation {
+                        duration: 240
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
                 color: likeHov.containsMouse
                     ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.16)
                     : "transparent"
@@ -453,14 +474,18 @@ Rectangle {
                     iconSize: 18
                     filled: bar.currentLiked
                     iconColor: bar.currentLiked ? theme.primary : theme.onSurface
-                    Behavior on iconColor { ColorAnimation { duration: 240 } }
+
+                    Behavior on iconColor {
+                        ColorAnimation { duration: 240 }
+                    }
                 }
 
                 MouseArea {
                     id: likeHov
                     anchors.fill: parent
                     hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
+                    enabled: likeBtn.enabled
+                    cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
                     onClicked: bar.likeClicked()
                 }
             }
@@ -545,7 +570,13 @@ Rectangle {
                         iconColor: theme.background
                         opacity: library.isPlaying ? 1 : 0
                         scale: library.isPlaying ? 1.0 : 0.6
-                        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 200
+                            }
+                        }
+
                         Behavior on scale {
                             NumberAnimation {
                                 duration: 250
@@ -660,7 +691,7 @@ Rectangle {
                     opacity: library.volume === 0 ? 1 : 0
                     scale: library.volume === 0 ? 1.0 : 0.6
                     Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                    Behavior on scale   { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.5 } }
+                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.5 } }
                 }
 
                 Icon {
@@ -671,7 +702,7 @@ Rectangle {
                     opacity: library.volume === 0 ? 0 : 1
                     scale: library.volume === 0 ? 0.6 : 1.0
                     Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                    Behavior on scale   { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.5 } }
+                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.5 } }
                 }
             }
 
@@ -804,20 +835,32 @@ Rectangle {
 
         ParallelAnimation {
             NumberAnimation {
-                target: coverWrap; property: "opacity"
-                to: 0.0; duration: 180; easing.type: Easing.InCubic
+                target: coverWrap
+                property: "opacity"
+                to: 0.0
+                duration: 180
+                easing.type: Easing.InCubic
             }
             NumberAnimation {
-                target: textCol; property: "opacity"
-                to: 0.0; duration: 180; easing.type: Easing.InCubic
+                target: textCol
+                property: "opacity"
+                to: 0.0
+                duration: 180
+                easing.type: Easing.InCubic
             }
             NumberAnimation {
-                target: coverShift; property: "y"
-                to: -10; duration: 200; easing.type: Easing.InCubic
+                target: coverShift
+                property: "y"
+                to: -10
+                duration: 200
+                easing.type: Easing.InCubic
             }
             NumberAnimation {
-                target: textShift; property: "y"
-                to: -10; duration: 200; easing.type: Easing.InCubic
+                target: textShift
+                property: "y"
+                to: -10
+                duration: 200
+                easing.type: Easing.InCubic
             }
         }
 
@@ -831,22 +874,32 @@ Rectangle {
 
         ParallelAnimation {
             NumberAnimation {
-                target: coverWrap; property: "opacity"
-                to: 1.0; duration: 320; easing.type: Easing.OutCubic
+                target: coverWrap
+                property: "opacity"
+                to: 1.0
+                duration: 320
+                easing.type: Easing.OutCubic
             }
             NumberAnimation {
-                target: textCol; property: "opacity"
-                to: 1.0; duration: 320; easing.type: Easing.OutCubic
+                target: textCol
+                property: "opacity"
+                to: 1.0
+                duration: 320
+                easing.type: Easing.OutCubic
             }
             NumberAnimation {
-                target: coverShift; property: "y"
-                to: 0; duration: 420
+                target: coverShift
+                property: "y"
+                to: 0
+                duration: 420
                 easing.type: Easing.OutBack
                 easing.overshoot: 1.8
             }
             NumberAnimation {
-                target: textShift; property: "y"
-                to: 0; duration: 420
+                target: textShift
+                property: "y"
+                to: 0
+                duration: 420
                 easing.type: Easing.OutBack
                 easing.overshoot: 1.8
             }

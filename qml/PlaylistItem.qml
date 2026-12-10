@@ -1,3 +1,4 @@
+
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
@@ -13,6 +14,7 @@ Item {
     required property int index
 
     property ListView listView
+    property var libraryRef: null
 
     signal opened(string id, string name)
     signal renameRequested(string id, string name, real px, real py)
@@ -29,7 +31,9 @@ Item {
         height: 48
         anchors.top: parent.top
 
-        HoverHandler { id: plHov }
+        HoverHandler {
+            id: plHov
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -37,7 +41,12 @@ Item {
             radius: 10
             color: theme.onSurface
             opacity: plHov.hovered ? 0.08 : 0
-            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 200
+                    easing.type: Easing.OutCubic
+                }
+            }
         }
 
         MouseArea {
@@ -56,60 +65,80 @@ Item {
 
             function updateDrop(mx, my) {
                 if (!plRowWrap.listView) return
+
                 const gp = plArea.mapToItem(null, mx, my)
                 const lp = plRowWrap.listView.mapFromItem(null, gp.x, gp.y)
-                const vx = Math.max(0, Math.min(plRowWrap.listView.width  - 1, lp.x))
+                const vx = Math.max(0, Math.min(plRowWrap.listView.width - 1, lp.x))
                 const vy = Math.max(0, Math.min(plRowWrap.listView.height - 1, lp.y))
+
                 plRowWrap.listView.lastViewportX = vx
                 plRowWrap.listView.lastViewportY = vy
                 plRowWrap.listView.computeDropFromCursor()
             }
 
             onPressed: (mouse) => {
+                plRowWrap.libraryRef = library
                 pressY = mouse.y
                 didDrag = false
             }
 
             onPositionChanged: (mouse) => {
                 if (!pressed) return
-                if (!library.editMode) return
-                if (library.filterText.length > 0) return
+                const lib = plRowWrap.libraryRef
+                if (!lib) return
+                if (!lib.editMode) return
+                if (lib.filterText.length > 0) return
+
                 if (!didDrag) {
                     if (Math.abs(mouse.y - pressY) < 6) return
                     didDrag = true
                     plRowWrap.listView.dragIndex = plRowWrap.index
                     plRowWrap.listView.dropIndex = plRowWrap.index
                 }
+
                 updateDrop(mouse.x, mouse.y)
             }
 
             onReleased: (mouse) => {
+                const lib = plRowWrap.libraryRef
+
                 if (didDrag) updateDrop(mouse.x, mouse.y)
+
                 const from = plRowWrap.listView.dragIndex
                 const slot = plRowWrap.listView.dropIndex
+
                 let to = -1
+
                 if (from >= 0 && slot >= 0) {
-                    if (from < slot)      to = slot - 1
+                    if (from < slot) to = slot - 1
                     else if (from > slot) to = slot
                 }
+
                 const moved = from >= 0 && to >= 0 && to !== from
+
                 plRowWrap.listView.dragIndex = -1
                 plRowWrap.listView.dropIndex = -1
-                if (moved) {
-                    library.movePlaylist(from, to)
+
+                if (moved && lib) {
+                    lib.movePlaylist(from, to)
                     plRowWrap.reorderFinished()
                 }
+
+                plRowWrap.libraryRef = null
+                didDrag = false
             }
 
             onCanceled: {
                 plRowWrap.listView.dragIndex = -1
                 plRowWrap.listView.dropIndex = -1
+                plRowWrap.libraryRef = null
                 didDrag = false
             }
 
             onClicked: {
+                const lib = plRowWrap.libraryRef || library
                 if (didDrag) return
-                if (library.editMode) return
+                if (lib.editMode) return
                 plRowWrap.opened(plRowWrap.playlistId, plRowWrap.playlistName)
             }
         }
@@ -124,7 +153,10 @@ Item {
             spacing: 10
 
             Behavior on anchors.rightMargin {
-                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    duration: 240
+                    easing.type: Easing.OutCubic
+                }
             }
 
             Item {
@@ -132,14 +164,26 @@ Item {
                 Layout.preferredHeight: 16
                 Layout.alignment: Qt.AlignVCenter
                 clip: true
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+                Behavior on Layout.preferredWidth {
+                    NumberAnimation {
+                        duration: 240
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
                 Icon {
                     anchors.centerIn: parent
                     glyph: "\ue25d"
                     iconSize: 14
                     iconColor: theme.outline
                     opacity: library.editMode ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 200
+                        }
+                    }
                 }
             }
 
@@ -183,14 +227,26 @@ Item {
                 Layout.preferredHeight: 16
                 Layout.alignment: Qt.AlignVCenter
                 clip: true
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+                Behavior on Layout.preferredWidth {
+                    NumberAnimation {
+                        duration: 240
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
                 Icon {
                     anchors.centerIn: parent
                     glyph: "\ue3c9"
                     iconSize: 15
                     iconColor: theme.primary
                     opacity: library.editMode ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 220 } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 220
+                        }
+                    }
                 }
             }
 
@@ -208,17 +264,25 @@ Item {
                     font.pixelSize: 12
                     font.weight: Font.Medium
                     elide: Text.ElideRight
-                    Behavior on color { ColorAnimation { duration: 220 } }
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 220
+                        }
+                    }
 
                     TapHandler {
                         enabled: library.editMode
                         gesturePolicy: TapHandler.DragThreshold
+
                         onTapped: {
                             const p = plNameText.mapToItem(null, 0, 0)
-                            plRowWrap.renameRequested(plRowWrap.playlistId,
-                                                      plRowWrap.playlistName,
-                                                      p.x,
-                                                      p.y + plNameText.height + 4)
+                            plRowWrap.renameRequested(
+                                plRowWrap.playlistId,
+                                plRowWrap.playlistName,
+                                p.x,
+                                p.y + plNameText.height + 4
+                            )
                         }
                     }
                 }
@@ -226,13 +290,15 @@ Item {
                 Text {
                     Layout.alignment: Qt.AlignVCenter
                     text: "· " + plRowWrap.playlistTrackCount
-                          + (plRowWrap.playlistTrackCount === 1 ? " track" : " tracks")
+                        + (plRowWrap.playlistTrackCount === 1 ? " track" : " tracks")
                     color: theme.outline
                     font.pixelSize: 10
                     opacity: 0.85
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
             }
         }
 
@@ -248,15 +314,31 @@ Item {
             color: removeHov.containsMouse
                 ? Qt.rgba(0.9, 0.35, 0.35, 0.28)
                 : "transparent"
-            Behavior on color { ColorAnimation { duration: 150 } }
-            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: 150
+                }
+            }
+
+            Behavior on width {
+                NumberAnimation {
+                    duration: 240
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             Icon {
                 anchors.centerIn: parent
                 glyph: "\ue872"
                 iconSize: 16
                 iconColor: removeHov.containsMouse ? "#e57373" : theme.outline
-                Behavior on iconColor { ColorAnimation { duration: 150 } }
+
+                Behavior on iconColor {
+                    ColorAnimation {
+                        duration: 150
+                    }
+                }
             }
 
             MouseArea {
@@ -265,10 +347,13 @@ Item {
                 enabled: library.editMode && !listView.dragActive
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+
                 onClicked: {
                     library.requestCloseSearch()
-                    plRowWrap.deleteRequested(plRowWrap.playlistId,
-                                              plRowWrap.playlistName)
+                    plRowWrap.deleteRequested(
+                        plRowWrap.playlistId,
+                        plRowWrap.playlistName
+                    )
                 }
             }
         }

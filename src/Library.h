@@ -169,6 +169,13 @@ public:
     Q_INVOKABLE void refreshLibrary();
     Q_INVOKABLE void playIndex(int index);
     Q_INVOKABLE void playSearchIndex(int index);
+    Q_INVOKABLE void playExternalTrack(
+        const QString &path,
+        const QString &title,
+        const QString &artist,
+        const QString &thumbnail,
+        qint64 durationMs
+    );
     Q_INVOKABLE void setCurrent(int index);
     Q_INVOKABLE void togglePlayPause();
     Q_INVOKABLE void next();
@@ -186,6 +193,7 @@ public:
     Q_INVOKABLE void forceLayout() { m_tracks.forceRelayout(); }
     Q_INVOKABLE void forceRelayoutPlaylists() { m_playlistModel.forceRelayout(); }
     Q_INVOKABLE void savePlaylistOrder();
+    Q_INVOKABLE bool deleteCurrentTrackFile();
     Q_INVOKABLE bool saveMetadata(int index,
                                   const QString &title,
                                   const QString &artist,

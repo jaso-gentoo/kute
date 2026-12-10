@@ -1,0 +1,733 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Layouts
+
+Item {
+    id: root
+
+    required property var searchManager
+    property string query: ""
+
+    function runSearch() {
+        if (query.trim().length > 0)
+            searchManager.search(query)
+    }
+
+    function clearSearchFocus() {
+        searchField.focus = false
+    }
+
+    Connections {
+        target: searchManager
+
+        function onPreviewReady(path, title, artist, thumbnail, durationMs) {
+            library.playExternalTrack(path, title, artist, thumbnail, durationMs)
+        }
+
+        function onPreviewStopRequested() {
+            if (library.isPlaying)
+                library.togglePlayPause()
+        }
+
+        function onDownloadFinished(path) {
+            if (library.folder.length > 0) {
+                library.refreshLibrary()
+            } else {
+                const separator = Math.max(
+                    path.lastIndexOf("/"),
+                    path.lastIndexOf("\\")
+                )
+
+                if (separator > 0)
+                    library.loadFolder(path.substring(0, separator))
+            }
+        }
+    }
+
+    Connections {
+        target: library
+
+        function onCurrentChanged() {
+            if (searchManager.previewing &&
+                library.currentFilePath !== searchManager.previewingPath) {
+                searchManager.clearPreviewState()
+            }
+        }
+    }
+
+    ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 12
+        anchors.rightMargin: 12
+        anchors.topMargin: 12
+        anchors.bottomMargin: 4
+        spacing: 9
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 9
+
+            Icon {
+                glyph: ""
+                iconSize: 19
+                iconColor: theme.primary
+                filled: true
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 1
+
+                Text {
+                    text: "Discover"
+                    color: theme.onSurface
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                }
+
+                Text {
+                    text: "Search and preview music"
+                    color: theme.outline
+                    font.pixelSize: 10
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 7
+
+            Rectangle {
+                id: searchBox
+
+                Layout.fillWidth: true
+                Layout.preferredHeight: 36
+                radius: 9
+                color: theme.surfaceVariant
+
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 8
+                    spacing: 7
+
+                    Icon {
+                        glyph: ""
+                        iconSize: 16
+                        iconColor: theme.outline
+                    }
+
+                    TextField {
+                        id: searchField
+
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+
+                        text: root.query
+                        placeholderText: "Songs, artists..."
+                        color: theme.onSurface
+                        placeholderTextColor: theme.outline
+                        font.pixelSize: 11
+                        selectByMouse: true
+                        background: Item {}
+
+                        onTextChanged: root.query = text
+                        onAccepted: root.runSearch()
+                        selectionColor: theme.primary
+                        selectedTextColor: theme.background
+                    }
+                }
+
+                Rectangle {
+                    anchors.fill: parent
+                    radius: 9
+                    color: "transparent"
+                    border.width: 1
+                    border.color: theme.primary
+                    opacity: searchField.activeFocus ? 1 : 0
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 160
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+            }
+
+            Button {
+                id: searchButton
+
+                Layout.preferredWidth: 76
+                Layout.preferredHeight: 36
+
+                enabled: root.query.trim().length > 0 &&
+                         !searchManager.searching &&
+                         !searchManager.downloading
+
+                onClicked: {
+                    root.clearSearchFocus()
+                    root.runSearch()
+                }
+
+                background: Rectangle {
+                    radius: 9
+
+                    color: !searchButton.enabled
+                        ? theme.surfaceVariant
+                        : searchButton.down
+                            ? Qt.darker(theme.primary, 1.12)
+                            : searchButton.hovered
+                                ? Qt.lighter(theme.primary, 1.08)
+                                : theme.primary
+
+                    border.width: searchButton.enabled ? 0 : 1
+                    border.color: Qt.rgba(
+                        theme.outline.r,
+                        theme.outline.g,
+                        theme.outline.b,
+                        0.2
+                    )
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 150
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+
+                HoverHandler {
+                    cursorShape: searchButton.enabled
+                        ? Qt.PointingHandCursor
+                        : Qt.ArrowCursor
+                }
+
+                contentItem: Text {
+                    text: "Search"
+                    color: searchButton.enabled
+                        ? theme.background
+                        : theme.outline
+                    font.pixelSize: 11
+                    font.weight: Font.DemiBold
+                    horizontalAlignment: Text.AlignHCenter
+                    verticalAlignment: Text.AlignVCenter
+                }
+            }
+        }
+
+        Rectangle {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            radius: 11
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(
+                theme.outline.r,
+                theme.outline.g,
+                theme.outline.b,
+                0.13
+            )
+            clip: true
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.leftMargin: 8
+                anchors.rightMargin: 8
+                anchors.topMargin: 8
+                anchors.bottomMargin: 4
+                spacing: 5
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 6
+
+                    Text {
+                        text: searchManager.results.length > 0
+                            ? "Results"
+                            : "Discover"
+
+                        color: theme.onSurface
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Text {
+                        text: searchManager.status
+                        color: theme.outline
+                        font.pixelSize: 9
+                        elide: Text.ElideRight
+                    }
+                }
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: searchManager.searching ? 4 : 0
+                    radius: 2
+                    color: theme.surfaceVariant
+                    clip: true
+                    opacity: searchManager.searching ? 1 : 0
+
+                    Behavior on Layout.preferredHeight {
+                        NumberAnimation {
+                            duration: 180
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 180
+                        }
+                    }
+
+                    Rectangle {
+                        id: searchIndicator
+
+                        width: parent.width * 0.2
+                        height: parent.height
+                        radius: 2
+                        color: theme.primary
+
+                        NumberAnimation {
+                            target: searchIndicator
+                            property: "x"
+                            from: -searchIndicator.width
+                            to: searchIndicator.parent.width
+                            duration: 950
+                            loops: Animation.Infinite
+                            running: searchManager.searching
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: searchManager.downloading ? 4 : 0
+                    clip: true
+                    opacity: searchManager.downloading ? 1 : 0
+
+                    Behavior on Layout.preferredHeight {
+                        NumberAnimation {
+                            duration: 180
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 180
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: 2
+                        color: theme.surfaceVariant
+                    }
+
+                    Rectangle {
+                        width: parent.width * searchManager.downloadProgress / 100
+                        height: parent.height
+                        radius: 2
+                        color: theme.primary
+
+                        Behavior on width {
+                            NumberAnimation {
+                                duration: 180
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: searchManager.error.length > 0
+                        ? errorText.implicitHeight
+                        : 0
+                    clip: true
+                    opacity: searchManager.error.length > 0 ? 1 : 0
+
+                    Behavior on Layout.preferredHeight {
+                        NumberAnimation {
+                            duration: 180
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 180
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Text {
+                        id: errorText
+
+                        width: parent.width
+                        text: searchManager.error
+                        color: theme.primary
+                        font.pixelSize: 10
+                        wrapMode: Text.Wrap
+                    }
+                }
+
+                Item {
+                    id: resultsArea
+
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+
+                    Column {
+                        id: emptyState
+
+                        anchors.centerIn: parent
+                        spacing: 5
+
+                        opacity: searchManager.results.length === 0 &&
+                                 !searchManager.searching ? 1 : 0
+
+                        visible: opacity > 0.01
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Icon {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            glyph: ""
+                            iconSize: 25
+                            iconColor: theme.outline
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "Search for music"
+                            color: theme.onSurface
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: "Results will appear here"
+                            color: theme.outline
+                            font.pixelSize: 9
+                        }
+                    }
+
+                    ListView {
+                        id: resultsView
+
+                        anchors.fill: parent
+
+                        model: searchManager.results
+                        clip: true
+                        spacing: 2
+                        boundsBehavior: Flickable.StopAtBounds
+
+                        opacity: searchManager.results.length > 0 ? 1 : 0
+                        visible: opacity > 0.01 || searchManager.results.length > 0
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 220
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        delegate: Rectangle {
+                            id: resultItem
+
+                            required property var modelData
+
+                            width: resultsView.width
+                            height: 45
+                            radius: 7
+
+                            color: rowMouse.containsMouse
+                                ? Qt.rgba(
+                                    theme.onSurface.r,
+                                    theme.onSurface.g,
+                                    theme.onSurface.b,
+                                    0.055
+                                )
+                                : "transparent"
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 140
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+
+                            MouseArea {
+                                id: rowMouse
+
+                                anchors.fill: parent
+                                z: 0
+
+                                hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton
+                                cursorShape: Qt.PointingHandCursor
+
+                                onClicked: {
+                                    root.clearSearchFocus()
+                                    searchManager.preview(modelData.identifier)
+                                }
+                            }
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 5
+                                anchors.rightMargin: 5
+                                spacing: 7
+                                z: 1
+
+                                Item {
+                                    Layout.preferredWidth: 53
+                                    Layout.preferredHeight: 34
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 5
+                                        color: theme.surfaceVariant
+                                        clip: true
+                                    }
+
+                                    Image {
+                                        id: coverImage
+
+                                        anchors.fill: parent
+                                        source: modelData.thumbnail || ""
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                        sourceSize.width: 160
+                                        sourceSize.height: 90
+                                        visible: status === Image.Ready
+                                    }
+
+                                    Icon {
+                                        anchors.centerIn: parent
+                                        glyph: ""
+                                        iconSize: 17
+                                        iconColor: theme.outline
+                                        visible: coverImage.status !== Image.Ready
+                                    }
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: 5
+                                        color: "#000000"
+                                        opacity: rowMouse.containsMouse ||
+                                                searchManager.previewingUrl === modelData.identifier
+                                            ? 0.38
+                                            : 0
+
+                                        Behavior on opacity {
+                                            NumberAnimation {
+                                                duration: 140
+                                            }
+                                        }
+
+                                        Icon {
+                                            anchors.centerIn: parent
+
+                                            glyph: searchManager.previewingUrl === modelData.identifier &&
+                                                   searchManager.previewing &&
+                                                   library.isPlaying
+                                                ? ""
+                                                : ""
+
+                                            iconSize: 15
+                                            iconColor: "white"
+
+                                            opacity: rowMouse.containsMouse ||
+                                                     searchManager.previewingUrl === modelData.identifier
+                                                ? 1
+                                                : 0
+
+                                            Behavior on opacity {
+                                                NumberAnimation {
+                                                    duration: 130
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 2
+
+                                    Text {
+                                        Layout.fillWidth: true
+
+                                        text: modelData.title
+
+                                        color: searchManager.previewingUrl === modelData.identifier
+                                            ? theme.primary
+                                            : theme.onSurface
+
+                                        font.pixelSize: 10
+                                        font.weight: Font.Medium
+                                        elide: Text.ElideRight
+                                    }
+
+                                    Text {
+                                        Layout.fillWidth: true
+
+                                        text: {
+                                            const creator = modelData.creator || "YouTube"
+                                            const duration = Number(modelData.duration || 0)
+
+                                            if (duration <= 0)
+                                                return creator
+
+                                            const minutes = Math.floor(duration / 60)
+                                            const seconds = Math.floor(duration % 60)
+                                                .toString().padStart(2, "0")
+
+                                            return creator + " · " + minutes + ":" + seconds
+                                        }
+
+                                        color: theme.outline
+                                        font.pixelSize: 9
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                Button {
+                                    id: downloadButton
+
+                                    Layout.preferredWidth: 28
+                                    Layout.preferredHeight: 28
+
+                                    padding: 0
+                                    leftPadding: 0
+                                    rightPadding: 0
+                                    topPadding: 0
+                                    bottomPadding: 0
+
+                                    enabled: !searchManager.downloading
+
+                                    onClicked: {
+                                        root.clearSearchFocus()
+                                        searchManager.download(
+                                            modelData.identifier,
+                                            modelData.title,
+                                            library.folder
+                                        )
+                                    }
+
+                                    background: Rectangle {
+                                        radius: 7
+
+                                        color: downloadButton.hovered || downloadButton.down
+                                            ? Qt.rgba(
+                                                theme.primary.r,
+                                                theme.primary.g,
+                                                theme.primary.b,
+                                                0.14
+                                            )
+                                            : "transparent"
+
+                                        Behavior on color {
+                                            ColorAnimation {
+                                                duration: 140
+                                            }
+                                        }
+                                    }
+
+                                    HoverHandler {
+                                        cursorShape: downloadButton.enabled
+                                            ? Qt.PointingHandCursor
+                                            : Qt.ArrowCursor
+                                    }
+
+                                    contentItem: Item {
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            glyph: ""
+                                            iconSize: 17
+                                            iconColor: downloadButton.enabled
+                                                ? theme.primary
+                                                : theme.outline
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            blocking: true
+
+                            onWheel: function(event) {
+                                const maxY = Math.max(
+                                    0,
+                                    resultsView.contentHeight - resultsView.height
+                                )
+
+                                let dy = 0
+
+                                if (Math.abs(event.pixelDelta.y) > 0)
+                                    dy = event.pixelDelta.y * 3.5
+                                else
+                                    dy = (event.angleDelta.y / 120.0) * 140
+
+                                const currentTarget = resultsWheelAnimation.running
+                                    ? resultsWheelAnimation.to
+                                    : resultsView.contentY
+
+                                const target = Math.max(
+                                    0,
+                                    Math.min(maxY, currentTarget - dy)
+                                )
+
+                                if (Math.abs(target - resultsView.contentY) < 0.5) {
+                                    event.accepted = true
+                                    return
+                                }
+
+                                resultsWheelAnimation.stop()
+                                resultsWheelAnimation.from = resultsView.contentY
+                                resultsWheelAnimation.to = target
+                                resultsWheelAnimation.duration = Math.min(
+                                    550,
+                                    Math.max(
+                                        240,
+                                        Math.abs(target - resultsView.contentY) * 1.2
+                                    )
+                                )
+                                resultsWheelAnimation.start()
+
+                                event.accepted = true
+                            }
+                        }
+
+                        NumberAnimation {
+                            id: resultsWheelAnimation
+
+                            target: resultsView
+                            property: "contentY"
+                            duration: 300
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

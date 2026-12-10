@@ -62,6 +62,7 @@ set(SOURCES
     src/LibraryPlaylist.cpp
     src/DiscordRPC.cpp
     src/AudioVisualizer.cpp
+    src/MusicSearchManager.cpp
 )
 if(UNIX AND NOT APPLE)
     list(APPEND SOURCES src/MprisController.cpp)
@@ -89,6 +90,7 @@ qt_add_qml_module(kute
         qml/Artists.qml
         qml/Albums.qml
         qml/Browse.qml
+        qml/Discover.qml
         qml/SettingsView.qml
         qml/SearchView.qml
         qml/MetadataView.qml

@@ -315,7 +315,18 @@ QString Library::playlistOrderPathFor(const QString &folder) const {
 }
 
 QString Library::toFileUrl(const QString &localPath) const {
-    if (localPath.isEmpty()) return {};
+    if (localPath.isEmpty())
+        return {};
+
+    const QUrl url(localPath);
+
+    if (url.isValid() &&
+        (url.scheme() == QStringLiteral("http") ||
+         url.scheme() == QStringLiteral("https") ||
+         url.scheme() == QStringLiteral("file"))) {
+        return localPath;
+    }
+
     return QUrl::fromLocalFile(localPath).toString();
 }
 QVariantList Library::searchGrouped(const QString &query) const {

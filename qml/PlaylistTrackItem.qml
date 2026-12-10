@@ -1,3 +1,4 @@
+
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
@@ -13,6 +14,7 @@ Rectangle {
     required property string path
 
     property ListView listView
+    property var libraryRef: null
 
     signal activated()
     signal trackRemovalRequested(var removalFn)
@@ -27,7 +29,7 @@ Rectangle {
     }
 
     property real pressY: -1
-    property int  pressIndex: -1
+    property int pressIndex: -1
 
     width: listView ? (listView.width - 12) : 0
     height: 42
@@ -35,15 +37,23 @@ Rectangle {
     color: "transparent"
     opacity: isDragging ? 0.35 : 1.0
 
-    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on opacity {
+        NumberAnimation {
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
+    }
 
     Item {
         id: trackContent
+
         width: parent.width
         height: 42
         anchors.top: parent.top
 
-        HoverHandler { id: trackHover }
+        HoverHandler {
+            id: trackHover
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -53,7 +63,13 @@ Rectangle {
             opacity: trackRow.isCurrent
                 ? 0.14
                 : (trackHover.hovered && !library.editMode ? 0.07 : 0)
-            Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 200
+                    easing.type: Easing.OutCubic
+                }
+            }
         }
 
         RowLayout {
@@ -64,7 +80,10 @@ Rectangle {
             spacing: 10
 
             Behavior on anchors.rightMargin {
-                NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    duration: 240
+                    easing.type: Easing.OutCubic
+                }
             }
 
             Item {
@@ -72,7 +91,13 @@ Rectangle {
                 Layout.preferredHeight: 16
                 Layout.alignment: Qt.AlignVCenter
                 clip: true
-                Behavior on Layout.preferredWidth { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+                Behavior on Layout.preferredWidth {
+                    NumberAnimation {
+                        duration: 240
+                        easing.type: Easing.OutCubic
+                    }
+                }
 
                 Icon {
                     anchors.centerIn: parent
@@ -80,7 +105,12 @@ Rectangle {
                     iconSize: 14
                     iconColor: theme.outline
                     opacity: library.editMode ? 1 : 0
-                    Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 200
+                        }
+                    }
                 }
             }
 
@@ -106,6 +136,7 @@ Rectangle {
 
                 Image {
                     id: thumbImg
+
                     anchors.fill: parent
                     source: trackRow.thumb
                         ? library.toFileUrl(trackRow.thumb) + "?v=" + library.coverVersion
@@ -124,7 +155,12 @@ Rectangle {
                     radius: 7
                     color: "#000"
                     opacity: trackHover.hovered && !library.editMode ? 0.5 : 0
-                    Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 180
+                        }
+                    }
 
                     Icon {
                         anchors.centerIn: parent
@@ -137,6 +173,7 @@ Rectangle {
 
                 Rectangle {
                     id: likeBadge
+
                     anchors.right: parent.right
                     anchors.top: parent.top
                     anchors.rightMargin: -4
@@ -151,8 +188,12 @@ Rectangle {
                     rotation: trackRow.liked ? 0 : -30
 
                     Behavior on opacity {
-                        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                        NumberAnimation {
+                            duration: 220
+                            easing.type: Easing.OutCubic
+                        }
                     }
+
                     Behavior on scale {
                         NumberAnimation {
                             duration: 340
@@ -160,6 +201,7 @@ Rectangle {
                             easing.overshoot: 3.5
                         }
                     }
+
                     Behavior on rotation {
                         NumberAnimation {
                             duration: 340
@@ -191,6 +233,7 @@ Rectangle {
 
                 Text {
                     id: trackTitle
+
                     Layout.fillWidth: true
                     text: trackRow.title
                     color: trackRow.isCurrent ? theme.primary : theme.onSurface
@@ -199,9 +242,18 @@ Rectangle {
                     elide: Text.ElideRight
                     transformOrigin: Item.Left
                     scale: trackRow.isCurrent ? 1.08 : 1.0
-                    Behavior on color { ColorAnimation { duration: 220 } }
+
+                    Behavior on color {
+                        ColorAnimation {
+                            duration: 220
+                        }
+                    }
+
                     Behavior on scale {
-                        NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+                        NumberAnimation {
+                            duration: 260
+                            easing.type: Easing.OutCubic
+                        }
                     }
                 }
 
@@ -227,6 +279,7 @@ Rectangle {
 
         MouseArea {
             id: ma
+
             anchors.fill: parent
             hoverEnabled: true
             acceptedButtons: Qt.LeftButton | Qt.MiddleButton
@@ -237,10 +290,12 @@ Rectangle {
 
             function updateDrop(mx, my) {
                 if (!trackRow.listView) return
+
                 const gp = ma.mapToItem(null, mx, my)
                 const lp = trackRow.listView.mapFromItem(null, gp.x, gp.y)
-                const vx = Math.max(0, Math.min(trackRow.listView.width  - 1, lp.x))
+                const vx = Math.max(0, Math.min(trackRow.listView.width - 1, lp.x))
                 const vy = Math.max(0, Math.min(trackRow.listView.height - 1, lp.y))
+
                 trackRow.listView.lastViewportX = vx
                 trackRow.listView.lastViewportY = vy
                 trackRow.listView.computeDropFromCursor()
@@ -248,10 +303,12 @@ Rectangle {
 
             onClicked: (mouse) => {
                 if (library.editMode) return
+
                 if (mouse.button === Qt.MiddleButton) {
                     library.toggleLikeByPath(trackRow.path)
                     return
                 }
+
                 if (trackRow.isCurrent) {
                     library.togglePlayPause()
                 } else {
@@ -264,6 +321,8 @@ Rectangle {
                 if (!library.editMode) return
                 if (mouse.button !== Qt.LeftButton) return
                 if (library.filterText.length > 0) return
+
+                trackRow.libraryRef = library
                 trackRow.pressY = mouse.y
                 trackRow.pressIndex = trackRow.index
             }
@@ -272,31 +331,54 @@ Rectangle {
                 if (trackRow.pressY < 0) return
                 if (!library.editMode) return
                 if (library.filterText.length > 0) return
+
                 if (trackRow.listView.dragIndex < 0) {
                     if (Math.abs(mouse.y - trackRow.pressY) < 6) return
+
                     trackRow.listView.dragIndex = trackRow.pressIndex
                     trackRow.listView.dropIndex = trackRow.pressIndex
                 }
+
                 updateDrop(mouse.x, mouse.y)
             }
 
             onReleased: (mouse) => {
+                const lib = trackRow.libraryRef
+                const lv = trackRow.listView
+
                 trackRow.pressY = -1
                 trackRow.pressIndex = -1
-                if (!library.editMode) return
-                const lv = trackRow.listView
+
+                if (!lib || !lv) {
+                    trackRow.libraryRef = null
+                    return
+                }
+
+                if (!lib.editMode) {
+                    trackRow.libraryRef = null
+                    return
+                }
+
                 const from = lv.dragIndex
                 const slot = lv.dropIndex
+
                 let to = -1
+
                 if (from >= 0 && slot >= 0) {
-                    if (from < slot)      to = slot - 1
-                    else if (from > slot) to = slot
+                    if (from < slot)
+                        to = slot - 1
+                    else if (from > slot)
+                        to = slot
                 }
+
                 const moved = from >= 0 && to >= 0 && to !== from
+
                 lv.dragIndex = -1
                 lv.dropIndex = -1
+                trackRow.libraryRef = null
+
                 if (moved) {
-                    library.moveTrackInPlaylist(library.activePlaylistId, from, to)
+                    lib.moveTrackInPlaylist(lib.activePlaylistId, from, to)
                     trackRow.reorderFinished()
                 }
             }
@@ -304,13 +386,18 @@ Rectangle {
             onCanceled: {
                 trackRow.pressY = -1
                 trackRow.pressIndex = -1
-                trackRow.listView.dragIndex = -1
-                trackRow.listView.dropIndex = -1
+                trackRow.libraryRef = null
+
+                if (trackRow.listView) {
+                    trackRow.listView.dragIndex = -1
+                    trackRow.listView.dropIndex = -1
+                }
             }
         }
 
         Rectangle {
             id: removeBtn
+
             anchors.right: parent.right
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -321,23 +408,41 @@ Rectangle {
             color: removeHov.containsMouse
                 ? Qt.rgba(0.9, 0.35, 0.35, 0.28)
                 : "transparent"
-            Behavior on color { ColorAnimation { duration: 150 } }
-            Behavior on width { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
+
+            Behavior on color {
+                ColorAnimation {
+                    duration: 150
+                }
+            }
+
+            Behavior on width {
+                NumberAnimation {
+                    duration: 240
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             Icon {
                 anchors.centerIn: parent
                 glyph: "\ue872"
                 iconSize: 16
                 iconColor: removeHov.containsMouse ? "#e57373" : theme.outline
-                Behavior on iconColor { ColorAnimation { duration: 150 } }
+
+                Behavior on iconColor {
+                    ColorAnimation {
+                        duration: 150
+                    }
+                }
             }
 
             MouseArea {
                 id: removeHov
+
                 anchors.fill: parent
                 enabled: library.editMode && !trackRow.isDragging
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+
                 onClicked: {
                     library.requestCloseSearch()
                     trackRow.trackRemovalRequested(function() {

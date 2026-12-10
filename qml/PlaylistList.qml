@@ -352,7 +352,7 @@ Item {
             spacing: 2
             boundsBehavior: Flickable.DragOverBounds
             boundsMovement: Flickable.StopAtBounds
-            cacheBuffer: 2000
+            cacheBuffer: dragIndex >= 0 ? contentHeight + height : 2000
             reuseItems: false
             interactive: !library.editMode
             model: library.filterText.length === 0

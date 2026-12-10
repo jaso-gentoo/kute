@@ -1,3 +1,4 @@
+
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
@@ -14,6 +15,7 @@ Rectangle {
     required property string path
 
     property ListView listView
+    property var libraryRef: null
 
     signal activated()
     signal addMenuRequested(string path, real rightX, real anchorContentY, real btnHeight)
@@ -34,6 +36,15 @@ Rectangle {
     readonly property bool liked: {
         library.likedRevision
         return library.isLiked(row.index)
+    }
+
+    function cancelDrag() {
+        if (listView && listView.dragIndex === row.index) {
+            listView.dragIndex = -1
+            listView.dropIndex = -1
+        }
+        ma.dragging = false
+        libraryRef = null
     }
 
     HoverHandler {
@@ -78,10 +89,11 @@ Rectangle {
 
         function updateDrop(mx, my) {
             if (!row.listView) return
-            const gp = ma.mapToItem(null, mx, my)
-            const lp = row.listView.mapFromItem(null, gp.x, gp.y)
-            const vx = Math.max(0, Math.min(row.listView.width  - 1, lp.x))
+
+            const lp = ma.mapToItem(row.listView, mx, my)
+            const vx = Math.max(0, Math.min(row.listView.width - 1, lp.x))
             const vy = Math.max(0, Math.min(row.listView.height - 1, lp.y))
+
             row.listView.lastViewportX = vx
             row.listView.lastViewportY = vy
             row.listView.computeDropFromCursor()
@@ -97,9 +109,11 @@ Rectangle {
                 }
                 return
             }
+
             if (mouse.button !== Qt.LeftButton) return
 
             if (row.canDrag) {
+                row.libraryRef = library
                 dragging = true
                 row.listView.dragIndex = row.index
                 updateDrop(mouse.x, mouse.y)
@@ -116,19 +130,32 @@ Rectangle {
 
             if (dragging) {
                 updateDrop(mouse.x, mouse.y)
-                const lv = row.listView
-                const from = lv.dragIndex
-                const slot = lv.dropIndex
-                let to = -1
-                if (from < slot)      to = slot - 1
-                else if (from > slot) to = slot
-                lv.dragIndex = -1
-                lv.dropIndex = -1
-                dragging = false
 
-                if (from >= 0 && to >= 0 && to !== from) {
-                    if (row.playlistMode) library.moveTrackInPlaylist(library.activePlaylistId, from, to)
-                    else library.moveTrack(from, to)
+                const lv = row.listView
+                const lib = row.libraryRef
+                const from = lv ? lv.dragIndex : -1
+                const slot = lv ? lv.dropIndex : -1
+
+                let to = -1
+                if (from >= 0 && slot >= 0) {
+                    if (from < slot) to = slot - 1
+                    else if (from > slot) to = slot
+                }
+
+                if (lv) {
+                    lv.dragIndex = -1
+                    lv.dropIndex = -1
+                }
+
+                dragging = false
+                row.libraryRef = null
+
+                if (lib && from >= 0 && to >= 0 && to !== from) {
+                    if (row.playlistMode)
+                        lib.moveTrackInPlaylist(lib.activePlaylistId, from, to)
+                    else
+                        lib.moveTrack(from, to)
+
                     row.reorderFinished()
                 }
                 return
@@ -140,12 +167,11 @@ Rectangle {
             if (row.isCurrent) library.togglePlayPause()
             else if (row.playlistMode) library.playPlaylistIndex(row.index)
             else library.playIndex(row.index)
+
             row.activated()
         }
 
-        onCanceled: {
-            dragging = false
-        }
+        onCanceled: row.cancelDrag()
     }
 
     Rectangle {

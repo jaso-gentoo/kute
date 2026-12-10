@@ -444,8 +444,9 @@ Item {
                 spacing: 2
                 boundsBehavior: Flickable.DragOverBounds
                 boundsMovement: Flickable.StopAtBounds
-                cacheBuffer: 2000
+                cacheBuffer: dragIndex >= 0 ? contentHeight + height : 2000
                 reuseItems: false
+                interactive: !library.editMode
                 model: library.playlistTracks
 
                 ScrollBar.vertical: ScrollBar {
@@ -546,7 +547,20 @@ Item {
                 }
 
                 onContentYChanged: {
-                    if (dragIndex >= 0) computeDropFromCursor()
+                    if (dragIndex >= 0) {
+                        computeDropFromCursor()
+                    }
+
+                    if (dropOverlay && dropOverlay.active) {
+                        dropOverlay.yArmed = false
+
+                        Qt.callLater(function() {
+                            if (dropOverlay) {
+                                dropOverlay.lastY = dropOverlay.y
+                                dropOverlay.yArmed = true
+                            }
+                        })
+                    }
                 }
 
                 NumberAnimation {

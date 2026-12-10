@@ -1,7 +1,9 @@
+
 #include "Library.h"
 #include "LibraryInternal.h"
 
 #include <QUrl>
+#include <QFileInfo>
 #include <QThread>
 #include <QMetaObject>
 #include <memory>
@@ -9,11 +11,13 @@
 void Library::restorePlayer(const QString &path, qint64 savedPos, bool wasPlaying) {
     m_player->setSource(QUrl::fromLocalFile(path));
 
-    if (savedPos <= 0 && !wasPlaying) return;
+    if (savedPos <= 0 && !wasPlaying)
+        return;
 
     auto applyPosition = [this, savedPos, wasPlaying]() {
         if (savedPos > 0)
             m_player->setPosition(savedPos);
+
         if (wasPlaying) {
             m_intentPlaying = true;
             m_player->play();
@@ -22,20 +26,22 @@ void Library::restorePlayer(const QString &path, qint64 savedPos, bool wasPlayin
     };
 
     const auto st = m_player->mediaStatus();
+
     if (st == QMediaPlayer::LoadedMedia || st == QMediaPlayer::BufferedMedia) {
         applyPosition();
         return;
     }
 
     auto conn = std::make_shared<QMetaObject::Connection>();
+
     *conn = connect(m_player, &QMediaPlayer::mediaStatusChanged, this,
         [this, conn, applyPosition](QMediaPlayer::MediaStatus st) {
             if (st == QMediaPlayer::LoadedMedia || st == QMediaPlayer::BufferedMedia) {
                 QObject::disconnect(*conn);
                 applyPosition();
             } else if (st == QMediaPlayer::EndOfMedia
-                    || st == QMediaPlayer::InvalidMedia
-                    || st == QMediaPlayer::NoMedia) {
+                       || st == QMediaPlayer::InvalidMedia
+                       || st == QMediaPlayer::NoMedia) {
                 QObject::disconnect(*conn);
             }
         });
@@ -67,23 +73,76 @@ void Library::playIndex(int index) {
 }
 
 void Library::playSearchIndex(int index) {
-    if (index < 0 || index >= m_searchResults.count()) return;
+    if (index < 0 || index >= m_searchResults.count())
+        return;
+
     const Track *t = m_searchResults.at(index);
-    if (!t) return;
+
+    if (!t)
+        return;
 
     m_playbackPlaylistId.clear();
     m_currentIndex = -1;
+
     for (int i = 0; i < m_tracks.count(); ++i) {
         const Track *main = m_tracks.at(i);
-        if (main && main->path == t->path) { m_currentIndex = i; break; }
+
+        if (main && main->path == t->path) {
+            m_currentIndex = i;
+            break;
+        }
     }
+
     startTrack(*t);
 }
 
-void Library::setCurrent(int index) { playIndex(index); }
+void Library::setCurrent(int index) {
+    playIndex(index);
+}
+
+void Library::playExternalTrack(
+    const QString &path,
+    const QString &title,
+    const QString &artist,
+    const QString &thumbnail,
+    qint64 durationMs
+) {
+    if (path.isEmpty() || !QFileInfo::exists(path))
+        return;
+
+    m_currentTrack = Track{};
+    m_currentTrack.path = path;
+    m_currentTrack.title = title;
+    m_currentTrack.artist = artist;
+    m_currentTrack.album = QStringLiteral("YouTube");
+    m_currentTrack.cover = thumbnail;
+    m_currentTrack.thumb = thumbnail;
+    m_currentTrack.durationMs = durationMs;
+    m_currentTrack.format = QFileInfo(path).suffix().toUpper();
+    m_currentTrack.fileSize = QFileInfo(path).size();
+
+    m_currentIndex = -1;
+    m_playbackPlaylistId.clear();
+    m_intentPlaying = true;
+    m_pendingPlay = false;
+    m_playRetries = 0;
+    m_expectedDuration = durationMs;
+
+    m_player->setSource(QUrl::fromLocalFile(path));
+
+#ifdef Q_OS_WIN
+    m_pendingPlay = true;
+#else
+    m_player->play();
+#endif
+
+    emit currentChanged();
+    schedulePresence();
+}
 
 void Library::togglePlayPause() {
     const auto state = m_player->playbackState();
+
     if (state == QMediaPlayer::PlayingState) {
         m_intentPlaying = false;
         m_pendingPlay = false;
@@ -96,23 +155,37 @@ void Library::togglePlayPause() {
         m_player->play();
     } else {
         TrackModel *model = currentPlaybackModel();
-        if (model && model->count() > 0) {
+
+        if (model && model->count() > 0)
             playFromModel(model, m_currentIndex >= 0 ? m_currentIndex : 0);
-        }
     }
 }
 
 void Library::next() {
     TrackModel *model = currentPlaybackModel();
-    if (!model || model->count() == 0) return;
-    if (m_currentIndex < 0) { playFromModel(model, 0); return; }
+
+    if (!model || model->count() == 0)
+        return;
+
+    if (m_currentIndex < 0) {
+        playFromModel(model, 0);
+        return;
+    }
+
     playFromModel(model, (m_currentIndex + 1) % model->count());
 }
 
 void Library::prev() {
     TrackModel *model = currentPlaybackModel();
-    if (!model || model->count() == 0) return;
-    if (m_currentIndex < 0) { playFromModel(model, 0); return; }
+
+    if (!model || model->count() == 0)
+        return;
+
+    if (m_currentIndex < 0) {
+        playFromModel(model, 0);
+        return;
+    }
+
     playFromModel(model, (m_currentIndex - 1 + model->count()) % model->count());
 }
 
