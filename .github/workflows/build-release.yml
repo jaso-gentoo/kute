@@ -35,7 +35,8 @@ jobs:
             appstream libtag1-dev libgl1-mesa-dev \
             libwayland-dev libxkbcommon-dev \
             cmake ninja-build patchelf desktop-file-utils \
-            libfuse2 wget curl file imagemagick xz-utils
+            libfuse2 wget curl file imagemagick xz-utils \
+            ffmpeg python3
 
       - name: Configure
         run: |
@@ -51,53 +52,6 @@ jobs:
       - name: Install to AppDir
         run: |
           DESTDIR=$PWD/AppDir cmake --install build
-          echo "AppDir size after install:"
-          du -sh AppDir
-          du -sh AppDir/usr/* 2>/dev/null | sort -h
-
-      - name: Bundle yt-dlp and static FFmpeg
-        run: |
-          set -e
-
-          mkdir -p AppDir/usr/bin /tmp/ffmpeg-static
-
-          curl -fL --retry 5 --retry-delay 3 \
-            -o AppDir/usr/bin/yt-dlp \
-            https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
-
-          curl -fL --retry 5 --retry-delay 3 \
-            -o /tmp/ffmpeg-static.tar.xz \
-            https://johnvansickle.com/ffmpeg/releases/ffmpeg-release-amd64-static.tar.xz
-
-          tar -xf /tmp/ffmpeg-static.tar.xz \
-            -C /tmp/ffmpeg-static \
-            --strip-components=1
-
-          FFMPEG="$(find /tmp/ffmpeg-static -type f -name ffmpeg -perm -u+x -print -quit)"
-          FFPROBE="$(find /tmp/ffmpeg-static -type f -name ffprobe -perm -u+x -print -quit)"
-
-          test -n "$FFMPEG"
-          test -n "$FFPROBE"
-
-          cp "$FFMPEG" AppDir/usr/bin/ffmpeg
-          cp "$FFPROBE" AppDir/usr/bin/ffprobe
-
-          chmod +x AppDir/usr/bin/yt-dlp
-          chmod +x AppDir/usr/bin/ffmpeg
-          chmod +x AppDir/usr/bin/ffprobe
-
-          AppDir/usr/bin/yt-dlp --version
-          AppDir/usr/bin/ffmpeg -version
-          AppDir/usr/bin/ffprobe -version
-
-          echo "Bundled binaries:"
-          du -h AppDir/usr/bin/*
-
-          echo "FFmpeg dynamic dependencies:"
-          ldd AppDir/usr/bin/ffmpeg || true
-          ldd AppDir/usr/bin/ffprobe || true
-
-          echo "AppDir size after bundling:"
           du -sh AppDir
 
       - name: Generate PNG icon from JPG
@@ -152,10 +106,6 @@ jobs:
           cp -v "$QTDIR"/plugins/wayland-graphics-integration-client/*.so AppDir/usr/plugins/wayland-graphics-integration-client/ 2>/dev/null || true
           cp -v "$QTDIR"/lib/libQt6Wayland*.so* AppDir/usr/lib/
 
-          echo "AppDir size before linuxdeploy:"
-          du -sh AppDir
-          du -sh AppDir/usr/* 2>/dev/null | sort -h
-
       - name: Fill AppDir with linuxdeploy
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
@@ -166,7 +116,7 @@ jobs:
           set -e
 
           QTDIR="${QT_ROOT_DIR:-$Qt6_DIR/../../..}"
-          export LD_LIBRARY_PATH="$QTDIR/lib:$LD_LIBRARY_PATH"
+          export LD_LIBRARY_PATH="$QTDIR/lib:${LD_LIBRARY_PATH:-}"
           export PATH="$QTDIR/bin:$PATH"
 
           ./linuxdeploy-x86_64.AppImage \
@@ -175,38 +125,152 @@ jobs:
             --desktop-file AppDir/usr/share/applications/kute-qt.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
 
-          rm -f AppDir/usr/lib/libwayland-client.so* || true
-          rm -f AppDir/usr/lib/libwayland-cursor.so* || true
-          rm -f AppDir/usr/lib/libwayland-egl.so* || true
-          rm -f AppDir/usr/lib/libwayland-server.so* || true
-          rm -f AppDir/usr/lib/libxkbcommon.so* || true
-          rm -f AppDir/usr/lib/libxkbcommon-x11.so* || true
-          rm -f AppDir/usr/lib/libEGL.so* || true
-          rm -f AppDir/usr/lib/libGL.so* || true
-          rm -f AppDir/usr/lib/libGLX.so* || true
-          rm -f AppDir/usr/lib/libGLdispatch.so* || true
-          rm -f AppDir/usr/lib/libpulse.so* || true
-          rm -f AppDir/usr/lib/libpulsecommon*.so || true
-
-          rm -f AppDir/usr/lib/libgtk-3.so* || true
-          rm -f AppDir/usr/lib/libgdk-3.so* || true
-          rm -f AppDir/usr/lib/libgdk_pixbuf*.so* || true
-          rm -f AppDir/usr/lib/libpango*.so* || true
-          rm -f AppDir/usr/lib/libcairo*.so* || true
-          rm -f AppDir/usr/lib/libatk*.so* || true
-          rm -f AppDir/usr/lib/libgio*.so* || true
-          rm -f AppDir/usr/lib/libglib*.so* || true
-          rm -f AppDir/usr/lib/libgobject*.so* || true
-
-          test -x AppDir/usr/bin/yt-dlp
-          test -x AppDir/usr/bin/ffmpeg
-          test -x AppDir/usr/bin/ffprobe
-
           if ! find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print -quit | grep -q .; then
             echo "Qt5Compat.GraphicalEffects was not deployed"
             find AppDir \( -iname '*graphicaleffects*' -o -iname '*qt5compat*' \) -print
             exit 1
           fi
+
+      - name: Bundle yt-dlp and dynamic FFmpeg
+        run: |
+          set -e
+
+          mkdir -p AppDir/usr/bin AppDir/usr/lib
+
+          curl -fL --retry 5 --retry-delay 3 \
+            -o AppDir/usr/bin/yt-dlp \
+            https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
+
+          cp "$(command -v ffmpeg)" AppDir/usr/bin/ffmpeg
+          cp "$(command -v ffprobe)" AppDir/usr/bin/ffprobe
+
+          chmod +x AppDir/usr/bin/yt-dlp
+          chmod +x AppDir/usr/bin/ffmpeg
+          chmod +x AppDir/usr/bin/ffprobe
+
+          python3 - <<'PY'
+          import os
+          import re
+          import shutil
+          import subprocess
+          from pathlib import Path
+
+          app_lib = Path("AppDir/usr/lib").resolve()
+          binaries = [
+              Path("AppDir/usr/bin/ffmpeg").resolve(),
+              Path("AppDir/usr/bin/ffprobe").resolve()
+          ]
+
+          skip = re.compile(
+              r"^(libc\.so|libm\.so|libpthread\.so|libdl\.so|librt\.so|"
+              r"libresolv\.so|libnss_|ld-linux)"
+          )
+
+          env = os.environ.copy()
+          env["LD_LIBRARY_PATH"] = str(app_lib) + ":" + env.get("LD_LIBRARY_PATH", "")
+
+          queue = list(binaries)
+          processed = set()
+
+          while queue:
+              binary = queue.pop(0)
+
+              if binary in processed or not binary.exists():
+                  continue
+
+              processed.add(binary)
+
+              result = subprocess.run(
+                  ["ldd", str(binary)],
+                  capture_output=True,
+                  text=True,
+                  env=env
+              )
+
+              for line in result.stdout.splitlines():
+                  match = re.search(r"=>\s+(/\S+)", line)
+
+                  if not match:
+                      match = re.match(r"\s*(/\S+)\s+\(", line)
+
+                  if not match:
+                      continue
+
+                  source = Path(match.group(1))
+
+                  if not source.exists():
+                      continue
+
+                  name = source.name
+
+                  if skip.match(name):
+                      continue
+
+                  destination = app_lib / name
+
+                  if not destination.exists():
+                      shutil.copy2(source, destination)
+                      print(f"Bundled: {name}")
+
+                  queue.append(destination.resolve())
+
+          for binary in binaries:
+              subprocess.run([str(binary), "-version"], check=True, stdout=subprocess.DEVNULL)
+
+          print("FFmpeg dependencies bundled successfully")
+          PY
+
+          echo "Bundled binaries:"
+          du -h AppDir/usr/bin/*
+
+          echo "FFmpeg dependencies:"
+          ldd AppDir/usr/bin/ffmpeg
+          ldd AppDir/usr/bin/ffprobe
+
+          echo "AppDir size after bundling:"
+          du -sh AppDir
+
+      - name: Check unused ICU libraries
+        run: |
+          set -e
+
+          python3 - <<'PY'
+          import os
+          import re
+          import subprocess
+          from pathlib import Path
+
+          root = Path("AppDir")
+          env = os.environ.copy()
+          env["LD_LIBRARY_PATH"] = str((root / "usr/lib").resolve())
+
+          referenced = False
+
+          for path in root.rglob("*"):
+              if not path.is_file():
+                  continue
+
+              if not (".so" in path.name or os.access(path, os.X_OK)):
+                  continue
+
+              result = subprocess.run(
+                  ["ldd", str(path)],
+                  capture_output=True,
+                  text=True,
+                  env=env
+              )
+
+              if re.search(r"libicu.*\.so\.70", result.stdout):
+                  print(f"ICU 70 required by: {path}")
+                  referenced = True
+
+          if not referenced:
+              for path in (root / "usr/lib").glob("libicu*.so.70*"):
+                  print(f"Removing unused library: {path}")
+                  path.unlink()
+
+          print("ICU 70 check completed")
+          PY
 
       - name: Analyze AppDir size
         run: |
@@ -232,9 +296,6 @@ jobs:
           echo "Qt5Compat deployment:"
           find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print
 
-          echo "Qt Multimedia dependencies:"
-          find AppDir/usr/lib -name 'libQt6Multimedia*.so*' -exec sh -c 'echo "$1"; ldd "$1"' _ {} \;
-
       - name: Build AppImage
         run: |
           set -e
@@ -251,6 +312,7 @@ jobs:
             '#!/bin/sh' \
             'HERE="$(dirname "$(readlink -f "$0")")"' \
             'export PATH="${HERE}/usr/bin:$PATH"' \
+            'export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH:-}"' \
             'export QT_QPA_PLATFORMTHEME=xdgdesktopportal' \
             'exec "${HERE}/usr/bin/kute" "$@"' \
             > AppDir/AppRun
@@ -290,6 +352,7 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-binutils
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-qt6-base
@@ -343,13 +406,6 @@ jobs:
 
           mkdir -p dist
           cp build/kute.exe dist/
-          cp -L /ucrt64/bin/*.dll dist/
-
-          rm -f dist/tcl86.dll dist/tk86.dll
-          rm -f dist/libpython*.dll dist/libPyImath*.dll
-          rm -f dist/OpenCL.dll
-          rm -f dist/Qt6Widgets*.dll dist/Qt6Sql*.dll dist/Qt6Test*.dll
-          rm -f dist/Qt6Concurrent*.dll dist/Qt6PrintSupport*.dll dist/Qt6Designer*.dll
 
           curl -fL --retry 5 --retry-delay 3 \
             -o dist/yt-dlp.exe \
@@ -358,91 +414,97 @@ jobs:
           cp /ucrt64/bin/ffmpeg.exe dist/
           cp /ucrt64/bin/ffprobe.exe dist/
 
+          test -s dist/kute.exe
           test -s dist/yt-dlp.exe
           test -s dist/ffmpeg.exe
           test -s dist/ffprobe.exe
 
-          echo "Largest binaries:"
-          du -h dist/* 2>/dev/null | sort -h
-
-          echo "Dist size:"
-          du -sh dist
-
-      - name: Copy QML modules
+      - name: Deploy Qt dependencies
         run: |
           set -e
 
-          QML_SRC=""
+          WINDEPLOYQT="$(command -v windeployqt6 || command -v windeployqt || true)"
 
-          for cand in /ucrt64/share/qt6/qml /ucrt64/lib/qt6/qml; do
-            if [ -d "$cand" ]; then
-              QML_SRC="$cand"
-              break
-            fi
-          done
-
-          if [ -z "$QML_SRC" ]; then
+          if [ -z "$WINDEPLOYQT" ]; then
+            echo "windeployqt was not found"
             exit 1
           fi
 
-          rm -rf dist/qml
-          mkdir -p dist/qml
-          cp -rL "$QML_SRC"/* dist/qml/
+          "$WINDEPLOYQT" \
+            --release \
+            --no-translations \
+            --compiler-runtime \
+            --qmldir "$PWD/qml" \
+            --dir "$PWD/dist" \
+            "$PWD/build/kute.exe"
 
           if [ ! -d dist/qml/Qt5Compat/GraphicalEffects ]; then
-            echo "Qt5Compat.GraphicalEffects was not found in the Qt installation"
-            find "$QML_SRC" \( -iname '*graphicaleffects*' -o -iname '*qt5compat*' \) -print
+            echo "Qt5Compat.GraphicalEffects was not deployed"
+            find /ucrt64 -iname '*graphicaleffects*' -o -iname '*qt5compat*'
             exit 1
           fi
 
-          du -sh dist/qml
-          du -sh dist/qml/* 2>/dev/null | sort -h
+      - name: Copy OpenSSL legacy provider
+        run: |
+          mkdir -p dist/lib/ossl-modules
 
-      - name: Copy plugins
+          if [ -f /ucrt64/lib/ossl-modules/legacy.dll ]; then
+            cp -L /ucrt64/lib/ossl-modules/legacy.dll dist/lib/ossl-modules/
+          fi
+
+      - name: Collect recursive DLL dependencies
         run: |
           set -e
 
-          PLUG_SRC=""
+          QUEUE=/tmp/kute-dependencies.txt
+          : > "$QUEUE"
 
-          for cand in /ucrt64/share/qt6/plugins /ucrt64/lib/qt6/plugins; do
-            if [ -d "$cand" ]; then
-              PLUG_SRC="$cand"
+          find dist -type f \( -iname '*.exe' -o -iname '*.dll' \) -print >> "$QUEUE"
+
+          INDEX=1
+
+          while true; do
+            COUNT="$(wc -l < "$QUEUE")"
+
+            if [ "$INDEX" -gt "$COUNT" ]; then
               break
             fi
+
+            FILE="$(sed -n "${INDEX}p" "$QUEUE")"
+            INDEX=$((INDEX + 1))
+
+            [ -f "$FILE" ] || continue
+
+            while IFS= read -r DLL; do
+              [ -n "$DLL" ] || continue
+
+              if find dist -type f -iname "$DLL" -print -quit | grep -q .; then
+                continue
+              fi
+
+              RESOLVED="$(find /ucrt64/bin -maxdepth 1 \( -type f -o -type l \) -iname "$DLL" -print -quit)"
+
+              if [ -z "$RESOLVED" ]; then
+                continue
+              fi
+
+              cp -L "$RESOLVED" "dist/$DLL"
+              printf '%s\n' "dist/$DLL" >> "$QUEUE"
+
+              echo "Bundled dependency: $DLL"
+            done < <(objdump -p "$FILE" 2>/dev/null | awk '/DLL Name:/ {print $3}')
           done
 
-          if [ -z "$PLUG_SRC" ]; then
-            exit 1
-          fi
-
-          for sub in platforms imageformats iconengines multimedia styles generic networkinformation tls; do
-            if [ -d "$PLUG_SRC/$sub" ]; then
-              mkdir -p "dist/$sub"
-              cp -rL "$PLUG_SRC/$sub"/* "dist/$sub/" 2>/dev/null || true
-            fi
-          done
-
-      - name: Copy imageformats deps
-        run: |
-          cp -L /ucrt64/bin/libjpeg*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libpng*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libpng16*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libtiff*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libwebp*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libwebpdemux*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libwebpmux*.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/zlib*.dll dist/ 2>/dev/null || true
+          echo "Dependency collection completed"
 
       - name: Create qt.conf
         run: |
-          printf '%s\n' '[Paths]' 'Prefix=./' 'Plugins=./' 'Qml2Imports=./qml' > dist/qt.conf
-
-      - name: Copy OpenSSL legacy
-        run: |
-          mkdir -p dist/lib/ossl-modules
-          cp /ucrt64/lib/ossl-modules/legacy.dll dist/lib/ossl-modules/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libcrypto-3-x64.dll dist/ 2>/dev/null || true
-          cp -L /ucrt64/bin/libssl-3-x64.dll dist/ 2>/dev/null || true
+          printf '%s\n' \
+            '[Paths]' \
+            'Prefix=./' \
+            'Plugins=./' \
+            'Qml2Imports=./qml' \
+            > dist/qt.conf
 
       - name: Analyze Windows dist size
         run: |
