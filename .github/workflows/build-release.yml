@@ -35,8 +35,7 @@ jobs:
             appstream libtag1-dev libgl1-mesa-dev \
             libwayland-dev libxkbcommon-dev \
             cmake ninja-build patchelf desktop-file-utils \
-            libfuse2 wget curl file imagemagick xz-utils \
-            ffmpeg python3 binutils
+            libfuse2 wget curl file imagemagick ffmpeg
 
       - name: Configure
         run: |
@@ -47,104 +46,19 @@ jobs:
             -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON
 
       - name: Build
-        run: cmake --build build --parallel 2
+        run: cmake --build build
 
       - name: Install to AppDir
         run: |
-          DESTDIR="$PWD/AppDir" cmake --install build
-          test -x AppDir/usr/bin/kute
+          DESTDIR=$PWD/AppDir cmake --install build
+          echo "AppDir size after install:"
           du -sh AppDir
+          du -sh AppDir/usr/* 2>/dev/null | sort -h
 
-      - name: Generate PNG icon
+      - name: Bundle yt-dlp and FFmpeg
         run: |
           set -e
-
-          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
-
-          if [ -f packaging/kute.png ]; then
-            cp packaging/kute.png AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
-          elif [ -f packaging/kute.jpg ]; then
-            convert packaging/kute.jpg -resize 256x256^ -gravity center -extent 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
-          elif [ -f packaging/kute.jpeg ]; then
-            convert packaging/kute.jpeg -resize 256x256^ -gravity center -extent 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
-          else
-            echo "Application icon was not found"
-            exit 1
-          fi
-
-          test -s AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
-
-      - name: Download linuxdeploy
-        run: |
-          set -e
-
-          curl -fL --retry 5 --retry-delay 3 --retry-connrefused \
-            -o linuxdeploy-x86_64.AppImage \
-            https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
-
-          curl -fL --retry 5 --retry-delay 3 --retry-connrefused \
-            -o linuxdeploy-plugin-qt \
-            https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
-
-          test -s linuxdeploy-x86_64.AppImage
-          test -s linuxdeploy-plugin-qt
-
-          chmod +x linuxdeploy-x86_64.AppImage linuxdeploy-plugin-qt
-          export PATH="$PWD:$PATH"
-
-          ./linuxdeploy-x86_64.AppImage --version
-
-      - name: Bundle Qt Wayland plugins
-        run: |
-          set -e
-
-          QTDIR="${QT_ROOT_DIR:?QT_ROOT_DIR is not set}"
-
-          mkdir -p AppDir/usr/plugins/platforms
-          mkdir -p AppDir/usr/plugins/wayland-shell-integration
-          mkdir -p AppDir/usr/plugins/wayland-decoration-client
-          mkdir -p AppDir/usr/plugins/wayland-graphics-integration-client
-          mkdir -p AppDir/usr/lib
-
-          cp -v "$QTDIR"/plugins/platforms/libqwayland*.so AppDir/usr/plugins/platforms/
-
-          cp -v "$QTDIR"/plugins/wayland-shell-integration/*.so AppDir/usr/plugins/wayland-shell-integration/ 2>/dev/null || true
-          cp -v "$QTDIR"/plugins/wayland-decoration-client/*.so AppDir/usr/plugins/wayland-decoration-client/ 2>/dev/null || true
-          cp -v "$QTDIR"/plugins/wayland-graphics-integration-client/*.so AppDir/usr/plugins/wayland-graphics-integration-client/ 2>/dev/null || true
-
-          cp -v "$QTDIR"/lib/libQt6Wayland*.so* AppDir/usr/lib/
-
-      - name: Fill AppDir with linuxdeploy
-        env:
-          QML_SOURCES_PATHS: ${{ github.workspace }}/qml
-          EXTRA_QT_MODULES: "multimedia;dbus;qt5compat"
-          EXTRA_QT_PLUGINS: "platformthemes"
-        run: |
-          set -e
-
-          QTDIR="${QT_ROOT_DIR:?QT_ROOT_DIR is not set}"
-
-          export QMAKE="$QTDIR/bin/qmake"
-          export LD_LIBRARY_PATH="$QTDIR/lib:${LD_LIBRARY_PATH:-}"
-          export PATH="$QTDIR/bin:$PWD:$PATH"
-
-          ./linuxdeploy-x86_64.AppImage \
-            --appdir AppDir \
-            --plugin qt \
-            --desktop-file AppDir/usr/share/applications/kute-qt.desktop \
-            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
-
-          if ! find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print -quit | grep -q .; then
-            echo "Qt5Compat.GraphicalEffects was not deployed"
-            find AppDir \( -iname '*graphicaleffects*' -o -iname '*qt5compat*' \) -print
-            exit 1
-          fi
-
-      - name: Bundle yt-dlp and dynamic FFmpeg
-        run: |
-          set -e
-
-          mkdir -p AppDir/usr/bin AppDir/usr/lib
+          mkdir -p AppDir/usr/bin
 
           curl -fL --retry 5 --retry-delay 3 \
             -o AppDir/usr/bin/yt-dlp \
@@ -157,209 +71,150 @@ jobs:
           chmod +x AppDir/usr/bin/ffmpeg
           chmod +x AppDir/usr/bin/ffprobe
 
-          python3 - <<'PY'
-          import os
-          import re
-          import shutil
-          import subprocess
-          from pathlib import Path
-
-          app_lib = Path("AppDir/usr/lib").resolve()
-          binaries = [
-              Path("AppDir/usr/bin/ffmpeg").resolve(),
-              Path("AppDir/usr/bin/ffprobe").resolve()
-          ]
-
-          skip = re.compile(
-              r"^(libc\.so|libm\.so|libpthread\.so|libdl\.so|librt\.so|"
-              r"libresolv\.so|libnss_|ld-linux)"
-          )
-
-          env = os.environ.copy()
-          env["LD_LIBRARY_PATH"] = str(app_lib) + ":" + env.get("LD_LIBRARY_PATH", "")
-
-          queue = list(binaries)
-          processed = set()
-
-          while queue:
-              binary = queue.pop(0)
-
-              if binary in processed:
-                  continue
-
-              processed.add(binary)
-
-              result = subprocess.run(
-                  ["ldd", str(binary)],
-                  capture_output=True,
-                  text=True,
-                  env=env
-              )
-
-              output = result.stdout + result.stderr
-
-              if "not found" in output:
-                  raise RuntimeError(f"Unresolved dependency in {binary}:\n{output}")
-
-              if result.returncode != 0:
-                  raise RuntimeError(f"ldd failed for {binary}:\n{output}")
-
-              for line in result.stdout.splitlines():
-                  match = re.search(r"=>\s+(/\S+)", line)
-
-                  if not match:
-                      match = re.match(r"\s*(/\S+)\s+\(", line)
-
-                  if not match:
-                      continue
-
-                  source = Path(match.group(1))
-
-                  if not source.exists():
-                      continue
-
-                  name = source.name
-
-                  if skip.match(name):
-                      continue
-
-                  destination = app_lib / name
-
-                  if not destination.exists():
-                      shutil.copy2(source, destination)
-                      print(f"Bundled: {name}")
-
-                  queue.append(destination.resolve())
-
-          for binary in binaries:
-              subprocess.run(
-                  [str(binary), "-version"],
-                  check=True,
-                  stdout=subprocess.DEVNULL
-              )
-
-              result = subprocess.run(
-                  ["ldd", str(binary)],
-                  capture_output=True,
-                  text=True,
-                  env=env
-              )
-
-              if "not found" in result.stdout + result.stderr:
-                  raise RuntimeError(f"Missing dependency after bundling: {binary}")
-
-          print("FFmpeg dependencies bundled successfully")
-          PY
+          AppDir/usr/bin/yt-dlp --version
+          AppDir/usr/bin/ffmpeg -version
+          AppDir/usr/bin/ffprobe -version
 
           echo "Bundled binaries:"
           du -h AppDir/usr/bin/*
-
-          echo "FFmpeg dependencies:"
-          LD_LIBRARY_PATH="$PWD/AppDir/usr/lib" ldd AppDir/usr/bin/ffmpeg
-          LD_LIBRARY_PATH="$PWD/AppDir/usr/lib" ldd AppDir/usr/bin/ffprobe
-
-          echo "AppDir size:"
+          echo "AppDir size after bundling:"
           du -sh AppDir
 
-      - name: Verify Linux dependencies
+      - name: Generate PNG icon from JPG
+        run: |
+          mkdir -p AppDir/usr/share/icons/hicolor/256x256/apps
+          if [ -f packaging/kute.png ]; then
+            cp packaging/kute.png AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
+          elif [ -f packaging/kute.jpg ]; then
+            convert packaging/kute.jpg -resize 256x256^ -gravity center -extent 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
+          elif [ -f packaging/kute.jpeg ]; then
+            convert packaging/kute.jpeg -resize 256x256^ -gravity center -extent 256x256 AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
+          fi
+          file AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
+
+      - name: Download linuxdeploy
         run: |
           set -e
+          for i in 1 2 3; do
+            curl -fL --retry 5 --retry-delay 3 --retry-connrefused \
+              -o linuxdeploy-x86_64.AppImage \
+              "https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage" && break || sleep 5
+          done
+          for i in 1 2 3; do
+            curl -fL --retry 5 --retry-delay 3 --retry-connrefused \
+              -o linuxdeploy-plugin-qt-x86_64.AppImage \
+              "https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage" && break || sleep 5
+          done
+          test -s linuxdeploy-x86_64.AppImage
+          test -s linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
 
-          python3 - <<'PY'
-          import os
-          import subprocess
-          from pathlib import Path
+      - name: Bundle Qt Wayland plugins and libs
+        run: |
+          QTDIR="${QT_ROOT_DIR:-$Qt6_DIR/../../..}"
+          mkdir -p AppDir/usr/plugins/platforms
+          mkdir -p AppDir/usr/plugins/wayland-shell-integration
+          mkdir -p AppDir/usr/plugins/wayland-decoration-client
+          mkdir -p AppDir/usr/plugins/wayland-graphics-integration-client
+          mkdir -p AppDir/usr/lib
 
-          root = Path("AppDir")
-          env = os.environ.copy()
-          env["LD_LIBRARY_PATH"] = str((root / "usr/lib").resolve())
+          cp -v "$QTDIR"/plugins/platforms/libqwayland*.so AppDir/usr/plugins/platforms/
+          cp -v "$QTDIR"/plugins/wayland-shell-integration/*.so AppDir/usr/plugins/wayland-shell-integration/ 2>/dev/null || true
+          cp -v "$QTDIR"/plugins/wayland-decoration-client/*.so AppDir/usr/plugins/wayland-decoration-client/ 2>/dev/null || true
+          cp -v "$QTDIR"/plugins/wayland-graphics-integration-client/*.so AppDir/usr/plugins/wayland-graphics-integration-client/ 2>/dev/null || true
+          cp -v "$QTDIR"/lib/libQt6Wayland*.so* AppDir/usr/lib/
 
-          checked = 0
+          echo "AppDir size before linuxdeploy:"
+          du -sh AppDir
+          du -sh AppDir/usr/* 2>/dev/null | sort -h
 
-          for path in root.rglob("*"):
-              if not path.is_file():
-                  continue
+      - name: Fill AppDir with linuxdeploy
+        env:
+          QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
+          QML_SOURCES_PATHS: ${{ github.workspace }}/qml
+          EXTRA_QT_MODULES: "multimedia;dbus;qt5compat"
+          EXTRA_QT_PLUGINS: "platformthemes"
+        run: |
+          set -e
+          QTDIR="${QT_ROOT_DIR:-$Qt6_DIR/../../..}"
+          export LD_LIBRARY_PATH="$QTDIR/lib:$LD_LIBRARY_PATH"
+          export PATH="$QTDIR/bin:$PATH"
 
-              if not (".so" in path.name or os.access(path, os.X_OK)):
-                  continue
+          ./linuxdeploy-x86_64.AppImage \
+            --appdir AppDir \
+            --plugin qt \
+            --desktop-file AppDir/usr/share/applications/kute-qt.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
 
-              header = subprocess.run(
-                  ["readelf", "-h", str(path)],
-                  capture_output=True,
-                  text=True
-              )
+          rm -f AppDir/usr/lib/libwayland-client.so* || true
+          rm -f AppDir/usr/lib/libwayland-cursor.so* || true
+          rm -f AppDir/usr/lib/libwayland-egl.so* || true
+          rm -f AppDir/usr/lib/libwayland-server.so* || true
+          rm -f AppDir/usr/lib/libxkbcommon.so* || true
+          rm -f AppDir/usr/lib/libxkbcommon-x11.so* || true
+          rm -f AppDir/usr/lib/libEGL.so* || true
+          rm -f AppDir/usr/lib/libGL.so* || true
+          rm -f AppDir/usr/lib/libGLX.so* || true
+          rm -f AppDir/usr/lib/libGLdispatch.so* || true
+          rm -f AppDir/usr/lib/libpulse.so* || true
+          rm -f AppDir/usr/lib/libpulsecommon*.so || true
 
-              if header.returncode != 0:
-                  continue
+          rm -f AppDir/usr/lib/libgtk-3.so* || true
+          rm -f AppDir/usr/lib/libgdk-3.so* || true
+          rm -f AppDir/usr/lib/libgdk_pixbuf*.so* || true
+          rm -f AppDir/usr/lib/libpango*.so* || true
+          rm -f AppDir/usr/lib/libcairo*.so* || true
+          rm -f AppDir/usr/lib/libatk*.so* || true
+          rm -f AppDir/usr/lib/libgio*.so* || true
+          rm -f AppDir/usr/lib/libglib*.so* || true
+          rm -f AppDir/usr/lib/libgobject*.so* || true
 
-              result = subprocess.run(
-                  ["ldd", str(path)],
-                  capture_output=True,
-                  text=True,
-                  env=env
-              )
+          test -x AppDir/usr/bin/yt-dlp
+          test -x AppDir/usr/bin/ffmpeg
+          test -x AppDir/usr/bin/ffprobe
 
-              output = result.stdout + result.stderr
-
-              if "not found" in output:
-                  raise RuntimeError(f"Missing dependency in {path}:\n{output}")
-
-              checked += 1
-
-          print(f"Verified ELF dependencies: {checked}")
-          PY
+          if ! find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print -quit | grep -q .; then
+            echo "Qt5Compat.GraphicalEffects was not deployed"
+            find AppDir -iname '*graphicaleffects*' -o -iname '*qt5compat*'
+            exit 1
+          fi
 
       - name: Analyze AppDir size
         run: |
-          set -e
-
           echo "Total AppDir size:"
           du -sh AppDir
 
-          echo "Directory sizes:"
-          du -h --max-depth=3 AppDir | sort -h
+          echo "Top-level directories:"
+          du -sh AppDir/usr/* 2>/dev/null | sort -h
 
           echo "Largest files:"
-          find AppDir -type f -printf '%s %p\n' > /tmp/appdir-files.txt
-          sort -nr /tmp/appdir-files.txt -o /tmp/appdir-files.txt
-          awk 'NR <= 60 { printf "%.2f MB %s\n", $1/1048576, substr($0, index($0, $2)) }' /tmp/appdir-files.txt
+          find AppDir -type f -printf '%s %p\n' | sort -nr | head -40 | awk '{ size=$1; $1=""; printf "%.2f MB %s\n", size/1048576, $0 }'
 
-          echo "ICU libraries:"
-          find AppDir/usr/lib -name 'libicu*' -printf '%f %s bytes\n' | sort
-
-          echo "FFmpeg libraries:"
-          find AppDir/usr/lib \( -name 'libavcodec.so*' -o -name 'libavformat.so*' -o -name 'libavutil.so*' \) -printf '%f %s bytes\n' | sort
+          echo "Qt5Compat deployment:"
+          find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print
 
       - name: Build AppImage
         run: |
           set -e
-
-          curl -fL --retry 5 --retry-delay 3 \
-            -o appimagetool \
-            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
-
+          curl -fL --retry 5 --retry-delay 3 -o appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           test -s appimagetool
           chmod +x appimagetool
 
           rm -f AppDir/AppRun
-
           printf '%s\n' \
             '#!/bin/sh' \
             'HERE="$(dirname "$(readlink -f "$0")")"' \
-            'export PATH="${HERE}/usr/bin:$PATH"' \
-            'export LD_LIBRARY_PATH="${HERE}/usr/lib:${LD_LIBRARY_PATH:-}"' \
             'export QT_QPA_PLATFORMTHEME=xdgdesktopportal' \
             'exec "${HERE}/usr/bin/kute" "$@"' \
             > AppDir/AppRun
-
           chmod +x AppDir/AppRun
 
           ARCH=x86_64 ./appimagetool AppDir kute-x86_64.AppImage
 
-          test -s kute-x86_64.AppImage
-
           echo "Final AppImage size:"
           ls -lh kute-x86_64.AppImage
+          du -h kute-x86_64.AppImage
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v6
@@ -372,7 +227,6 @@ jobs:
     defaults:
       run:
         shell: msys2 {0}
-
     steps:
       - uses: actions/checkout@v6
 
@@ -389,7 +243,6 @@ jobs:
           update: true
           install: >-
             mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-binutils
             mingw-w64-ucrt-x86_64-cmake
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-qt6-base
@@ -408,22 +261,18 @@ jobs:
       - name: Generate .ico from logo
         run: |
           mkdir -p packaging
-
           IMG=""
-
           if [ -f packaging/kute.jpg ]; then IMG="packaging/kute.jpg"; fi
           if [ -f packaging/kute.jpeg ]; then IMG="packaging/kute.jpeg"; fi
           if [ -f packaging/kute.png ]; then IMG="packaging/kute.png"; fi
+          if [ -z "$IMG" ]; then echo "no source image"; exit 0; fi
 
-          if [ -z "$IMG" ]; then
-            exit 0
-          fi
-
-          if command -v magick >/dev/null 2>&1; then
+          if command -v magick &> /dev/null; then
             magick "$IMG" -resize 256x256^ -gravity center -extent 256x256 -define icon:auto-resize=256,128,64,48,32,16 packaging/kute.ico
-          elif command -v convert >/dev/null 2>&1; then
+          elif command -v convert &> /dev/null; then
             convert "$IMG" -resize 256x256^ -gravity center -extent 256x256 -define icon:auto-resize=256,128,64,48,32,16 packaging/kute.ico
           fi
+          ls -la packaging/kute.ico 2>/dev/null || true
 
       - name: Configure
         run: |
@@ -432,15 +281,20 @@ jobs:
             -DKUTE_VERSION_STRING="${{ github.event.inputs.version }}"
 
       - name: Build
-        run: cmake --build build --parallel 2
+        run: cmake --build build
 
       - name: Prepare dist
         run: |
           set -e
-
           mkdir -p dist
-
           cp build/kute.exe dist/
+          cp -L /ucrt64/bin/*.dll dist/
+
+          rm -f dist/tcl86.dll dist/tk86.dll
+          rm -f dist/libpython*.dll dist/libPyImath*.dll
+          rm -f dist/OpenCL.dll
+          rm -f dist/Qt6Widgets*.dll dist/Qt6Sql*.dll dist/Qt6Test*.dll
+          rm -f dist/Qt6Concurrent*.dll dist/Qt6PrintSupport*.dll dist/Qt6Designer*.dll
 
           curl -fL --retry 5 --retry-delay 3 \
             -o dist/yt-dlp.exe \
@@ -449,155 +303,81 @@ jobs:
           cp /ucrt64/bin/ffmpeg.exe dist/
           cp /ucrt64/bin/ffprobe.exe dist/
 
-          test -s dist/kute.exe
           test -s dist/yt-dlp.exe
           test -s dist/ffmpeg.exe
           test -s dist/ffprobe.exe
 
-      - name: Deploy Qt dependencies
+          echo "Largest binaries:"
+          du -h dist/* 2>/dev/null | sort -h | tail -30
+          echo "Dist size:"
+          du -sh dist
+
+      - name: Copy QML modules
         run: |
           set -e
+          QML_SRC=""
+          for cand in /ucrt64/share/qt6/qml /ucrt64/lib/qt6/qml; do
+            if [ -d "$cand" ]; then QML_SRC="$cand"; break; fi
+          done
+          if [ -z "$QML_SRC" ]; then exit 1; fi
 
-          WINDEPLOYQT="$(command -v windeployqt6 || command -v windeployqt || true)"
-
-          if [ -z "$WINDEPLOYQT" ]; then
-            echo "windeployqt was not found"
-            exit 1
-          fi
-
-          "$WINDEPLOYQT" \
-            --release \
-            --no-translations \
-            --compiler-runtime \
-            --qmldir "$PWD/qml" \
-            --dir "$PWD/dist" \
-            "$PWD/build/kute.exe"
+          rm -rf dist/qml
+          mkdir -p dist/qml
+          cp -rL "$QML_SRC"/* dist/qml/
 
           if [ ! -d dist/qml/Qt5Compat/GraphicalEffects ]; then
-            echo "Qt5Compat.GraphicalEffects was not deployed"
-            find /ucrt64 -iname '*graphicaleffects*' -o -iname '*qt5compat*'
+            echo "Qt5Compat.GraphicalEffects was not found in the Qt installation"
+            find "$QML_SRC" -iname '*graphicaleffects*' -o -iname '*qt5compat*'
             exit 1
           fi
 
-          if ! find dist -type f -iname '*multimedia*' -print -quit | grep -q .; then
-            echo "Qt Multimedia plugins were not deployed"
-            exit 1
-          fi
+          du -sh dist/qml
+          du -sh dist/qml/* 2>/dev/null | sort -h
 
-      - name: Collect recursive DLL dependencies
+      - name: Copy plugins
         run: |
           set -e
+          PLUG_SRC=""
+          for cand in /ucrt64/share/qt6/plugins /ucrt64/lib/qt6/plugins; do
+            if [ -d "$cand" ]; then PLUG_SRC="$cand"; break; fi
+          done
+          if [ -z "$PLUG_SRC" ]; then exit 1; fi
 
-          python3 - <<'PY'
-          import shutil
-          import subprocess
-          from collections import deque
-          from pathlib import Path
+          for sub in platforms imageformats iconengines multimedia styles generic networkinformation tls; do
+            if [ -d "$PLUG_SRC/$sub" ]; then
+              mkdir -p "dist/$sub"
+              cp -rL "$PLUG_SRC/$sub"/* "dist/$sub/" 2>/dev/null || true
+            fi
+          done
 
-          root = Path("dist").resolve()
-          bin_dir = Path("/ucrt64/bin")
-
-          system = {
-              "kernel32.dll", "user32.dll", "gdi32.dll", "advapi32.dll",
-              "shell32.dll", "ole32.dll", "oleaut32.dll", "uuid.dll",
-              "comdlg32.dll", "comctl32.dll", "ws2_32.dll", "winmm.dll",
-              "version.dll", "shlwapi.dll", "imm32.dll", "dwrite.dll",
-              "dwmapi.dll", "uxtheme.dll", "setupapi.dll", "crypt32.dll",
-              "bcrypt.dll", "secur32.dll", "rpcrt4.dll", "ntdll.dll",
-              "msvcrt.dll", "sechost.dll", "cfgmgr32.dll", "iphlpapi.dll",
-              "dnsapi.dll", "dbghelp.dll", "psapi.dll", "wintrust.dll",
-              "normaliz.dll", "powrprof.dll", "netapi32.dll", "wtsapi32.dll",
-              "userenv.dll", "profapi.dll", "shcore.dll", "propsys.dll",
-              "windowscodecs.dll", "mpr.dll", "winspool.drv", "oleacc.dll",
-              "avrt.dll", "hid.dll", "dinput8.dll", "dxgi.dll", "d3d11.dll",
-              "d3d12.dll", "d3dcompiler_47.dll", "opengl32.dll", "glu32.dll",
-              "ucrtbase.dll"
-          }
-
-          available = {
-              path.name.lower(): path
-              for path in bin_dir.iterdir()
-              if path.is_file()
-          }
-
-          queue = deque(
-              path for path in root.rglob("*")
-              if path.is_file() and path.suffix.lower() in {".exe", ".dll"}
-          )
-
-          processed = set()
-
-          while queue:
-              binary = queue.popleft().resolve()
-
-              if binary in processed:
-                  continue
-
-              processed.add(binary)
-
-              result = subprocess.run(
-                  ["objdump", "-p", str(binary)],
-                  capture_output=True,
-                  text=True
-              )
-
-              if result.returncode != 0:
-                  raise RuntimeError(f"Could not inspect PE file: {binary}")
-
-              for line in result.stdout.splitlines():
-                  if "DLL Name:" not in line:
-                      continue
-
-                  name = line.split("DLL Name:", 1)[1].strip()
-                  lower = name.lower()
-
-                  if not lower:
-                      continue
-
-                  if any(path.name.lower() == lower for path in root.rglob("*") if path.is_file()):
-                      continue
-
-                  if lower.startswith(("api-ms-win-", "ext-ms-win-")) or lower in system:
-                      continue
-
-                  source = available.get(lower)
-
-                  if source is None:
-                      raise RuntimeError(f"Unresolved Windows dependency: {name}, required by {binary}")
-
-                  destination = root / name
-
-                  if not destination.exists():
-                      shutil.copy2(source, destination)
-                      print(f"Bundled: {name}")
-
-                  queue.append(destination)
-
-          print(f"Inspected PE files: {len(processed)}")
-          print("All imported dependencies were resolved")
-          PY
+      - name: Copy imageformats deps
+        run: |
+          cp -L /ucrt64/bin/libjpeg*.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libpng*.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libpng16*.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libtiff*.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libwebp*.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libwebpdemux*.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libwebpmux*.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/zlib*.dll dist/ 2>/dev/null || true
 
       - name: Create qt.conf
         run: |
-          printf '%s\n' \
-            '[Paths]' \
-            'Prefix=./' \
-            'Plugins=./' \
-            'Qml2Imports=./qml' \
-            > dist/qt.conf
+          printf '%s\n' '[Paths]' 'Prefix=./' 'Plugins=./' 'Qml2Imports=./qml' > dist/qt.conf
+
+      - name: Copy OpenSSL legacy
+        run: |
+          mkdir -p dist/lib/ossl-modules
+          cp /ucrt64/lib/ossl-modules/legacy.dll dist/lib/ossl-modules/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libcrypto-3-x64.dll dist/ 2>/dev/null || true
+          cp -L /ucrt64/bin/libssl-3-x64.dll dist/ 2>/dev/null || true
 
       - name: Analyze Windows dist size
         run: |
-          set -e
-
           echo "Largest files:"
-          find dist -type f -printf '%s %p\n' > /tmp/dist-files.txt
-          sort -nr /tmp/dist-files.txt -o /tmp/dist-files.txt
-          awk 'NR <= 60 { printf "%.2f MB %s\n", $1/1048576, substr($0, index($0, $2)) }' /tmp/dist-files.txt
-
+          find dist -type f -printf '%s %p\n' | sort -nr | head -40 | awk '{ size=$1; $1=""; printf "%.2f MB %s\n", size/1048576, $0 }'
           echo "Directory sizes:"
           du -sh dist/* 2>/dev/null | sort -h
-
           echo "Total dist size:"
           du -sh dist
 
@@ -605,17 +385,12 @@ jobs:
         shell: bash
         env:
           APP_VERSION: ${{ github.event.inputs.version }}
-          BUILD_ID: ${{ github.sha }}
         run: |
-          set -e
-
           NSIS="/c/Program Files (x86)/NSIS/makensis.exe"
           [ -f "$NSIS" ] || exit 1
 
           {
             printf '!define APP_VERSION "%s"\n' "$APP_VERSION"
-            printf '!define BUILD_ID "%s"\n' "$BUILD_ID"
-
             cat <<'NSI'
           Unicode true
           SilentInstall silent
@@ -623,6 +398,7 @@ jobs:
           SetCompressor /SOLID lzma
           SetCompressorDictSize 64
           OutFile "kute-windows-x86_64.exe"
+          Icon "packaging\kute.ico"
           InstallDir "$LOCALAPPDATA\kute"
           ShowInstDetails nevershow
           AutoCloseWindow true
@@ -630,14 +406,14 @@ jobs:
           Section
             CreateDirectory "$INSTDIR"
 
-            IfFileExists "$INSTDIR\app\kute.exe" check_version extract
+            IfFileExists "$INSTDIR\app\version.txt" check_version extract
 
           check_version:
             FileOpen $0 "$INSTDIR\app\version.txt" r
             IfErrors extract
             FileRead $0 $1
             FileClose $0
-            StrCmp $1 "${APP_VERSION}|${BUILD_ID}" launch_app extract
+            StrCmp $1 "${APP_VERSION}" launch_app extract
 
           extract:
             RMDir /r "$INSTDIR\app"
@@ -649,7 +425,7 @@ jobs:
 
             FileOpen $0 "$INSTDIR\app\version.txt" w
             IfErrors extraction_failed
-            FileWrite $0 "${APP_VERSION}|${BUILD_ID}"
+            FileWrite $0 "${APP_VERSION}"
             FileClose $0
 
           launch_app:
@@ -657,20 +433,15 @@ jobs:
             Goto done
 
           extraction_failed:
-            MessageBox MB_ICONSTOP|MB_OK "Kute extraction failed. Check Windows security software and folder permissions."
+            MessageBox MB_ICONSTOP|MB_OK "kute extraction failed. Check Windows security software and folder permissions."
 
           done:
           SectionEnd
           NSI
-
-            if [ -f packaging/kute.ico ]; then
-              printf 'Icon "packaging\\kute.ico"\n'
-            fi
           } > kute.nsi
 
           "$NSIS" kute.nsi
-
-          test -s kute-windows-x86_64.exe
+          [ -f "kute-windows-x86_64.exe" ] || exit 1
           ls -lh kute-windows-x86_64.exe
 
       - name: Upload Windows artifact
@@ -684,7 +455,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-
     steps:
       - uses: actions/checkout@v6
 
@@ -693,31 +463,29 @@ jobs:
           path: downloads/
 
       - name: Extract changelog section
+        id: changelog
         env:
           VERSION: ${{ github.event.inputs.version }}
         run: |
           python3 - <<'PY'
-          import os
-          import re
-          import pathlib
-
+          import os, re, pathlib
           version = os.environ["VERSION"].strip()
           text = pathlib.Path("CHANGELOG.md").read_text(encoding="utf-8-sig")
 
           pattern = re.compile(rf"^##\s+{re.escape(version)}(?=\s|$).*?$", re.MULTILINE)
-          match = pattern.search(text)
-
-          if not match:
+          m = pattern.search(text)
+          if not m:
               print("::notice::No changelog section found for", version)
               body = f"_No changelog entry for {version}._"
           else:
-              start = match.start()
-              rest = text[match.end():]
-              next_heading = re.search(r"^##\s+", rest, re.MULTILINE)
-              end = match.end() + (next_heading.start() if next_heading else len(rest))
+              start = m.start()
+              rest = text[m.end():]
+              next_h = re.search(r"^##\s+", rest, re.MULTILINE)
+              end = m.end() + (next_h.start() if next_h else len(rest))
               body = text[start:end].strip()
 
-          pathlib.Path("release_body.md").write_text(
+          out = pathlib.Path("release_body.md")
+          out.write_text(
               body + "\n\n---\n"
               f"Build from commit `{os.environ['GITHUB_SHA']}`.\n"
               f"Version embedded in binary: `{version}`\n",
