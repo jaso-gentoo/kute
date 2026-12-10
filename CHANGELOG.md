@@ -1,3 +1,12 @@
+## v1.6-rc0 — 2026-12-10
+
+### Added
+- Discover page with YouTube search.
+- Ability to delete the currently selected track directly from the metadata editor.
+
+### Fixed
+- Fixed an issue where the track drop indicator could become detached from the cursor when dragging tracks from the bottom to the top of the Library list in edit mode.
+
 ## v1.5-rc2 — 2026-12-09
 
 ### Changed
