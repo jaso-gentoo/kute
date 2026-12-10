@@ -25,7 +25,7 @@ jobs:
           host: 'linux'
           target: 'desktop'
           arch: 'linux_gcc_64'
-          modules: 'qtmultimedia'
+          modules: 'qtmultimedia qt5compat'
           cache: true
 
       - name: Install system deps
@@ -49,7 +49,11 @@ jobs:
         run: cmake --build build
 
       - name: Install to AppDir
-        run: DESTDIR=$PWD/AppDir cmake --install build
+        run: |
+          DESTDIR=$PWD/AppDir cmake --install build
+          echo "AppDir size after install:"
+          du -sh AppDir
+          du -sh AppDir/usr/* 2>/dev/null | sort -h
 
       - name: Bundle yt-dlp and FFmpeg
         run: |
@@ -70,6 +74,11 @@ jobs:
           AppDir/usr/bin/yt-dlp --version
           AppDir/usr/bin/ffmpeg -version
           AppDir/usr/bin/ffprobe -version
+
+          echo "Bundled binaries:"
+          du -h AppDir/usr/bin/*
+          echo "AppDir size after bundling:"
+          du -sh AppDir
 
       - name: Generate PNG icon from JPG
         run: |
@@ -115,13 +124,18 @@ jobs:
           cp -v "$QTDIR"/plugins/wayland-graphics-integration-client/*.so AppDir/usr/plugins/wayland-graphics-integration-client/ 2>/dev/null || true
           cp -v "$QTDIR"/lib/libQt6Wayland*.so* AppDir/usr/lib/
 
+          echo "AppDir size before linuxdeploy:"
+          du -sh AppDir
+          du -sh AppDir/usr/* 2>/dev/null | sort -h
+
       - name: Fill AppDir with linuxdeploy
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
           QML_SOURCES_PATHS: ${{ github.workspace }}/qml
-          EXTRA_QT_MODULES: "multimedia;dbus"
+          EXTRA_QT_MODULES: "multimedia;dbus;qt5compat"
           EXTRA_QT_PLUGINS: "platformthemes"
         run: |
+          set -e
           QTDIR="${QT_ROOT_DIR:-$Qt6_DIR/../../..}"
           export LD_LIBRARY_PATH="$QTDIR/lib:$LD_LIBRARY_PATH"
           export PATH="$QTDIR/bin:$PATH"
@@ -159,8 +173,29 @@ jobs:
           test -x AppDir/usr/bin/ffmpeg
           test -x AppDir/usr/bin/ffprobe
 
+          if ! find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print -quit | grep -q .; then
+            echo "Qt5Compat.GraphicalEffects was not deployed"
+            find AppDir -iname '*graphicaleffects*' -o -iname '*qt5compat*'
+            exit 1
+          fi
+
+      - name: Analyze AppDir size
+        run: |
+          echo "Total AppDir size:"
+          du -sh AppDir
+
+          echo "Top-level directories:"
+          du -sh AppDir/usr/* 2>/dev/null | sort -h
+
+          echo "Largest files:"
+          find AppDir -type f -printf '%s %p\n' | sort -nr | head -40 | awk '{ size=$1; $1=""; printf "%.2f MB %s\n", size/1048576, $0 }'
+
+          echo "Qt5Compat deployment:"
+          find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print
+
       - name: Build AppImage
         run: |
+          set -e
           curl -fL --retry 5 --retry-delay 3 -o appimagetool \
             "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage"
           test -s appimagetool
@@ -176,7 +211,10 @@ jobs:
           chmod +x AppDir/AppRun
 
           ARCH=x86_64 ./appimagetool AppDir kute-x86_64.AppImage
-          ls -la kute-x86_64.AppImage
+
+          echo "Final AppImage size:"
+          ls -lh kute-x86_64.AppImage
+          du -h kute-x86_64.AppImage
 
       - name: Upload Linux artifact
         uses: actions/upload-artifact@v6
@@ -212,6 +250,7 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
             mingw-w64-ucrt-x86_64-qt6-declarative
             mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-5compat
             mingw-w64-ucrt-x86_64-taglib
             mingw-w64-ucrt-x86_64-qt6-shadertools
             mingw-w64-ucrt-x86_64-qt6-svg
@@ -268,28 +307,46 @@ jobs:
           test -s dist/ffmpeg.exe
           test -s dist/ffprobe.exe
 
+          echo "Largest binaries:"
+          du -h dist/* 2>/dev/null | sort -h | tail -30
+          echo "Dist size:"
+          du -sh dist
+
       - name: Copy QML modules
         run: |
+          set -e
           QML_SRC=""
           for cand in /ucrt64/share/qt6/qml /ucrt64/lib/qt6/qml; do
             if [ -d "$cand" ]; then QML_SRC="$cand"; break; fi
           done
           if [ -z "$QML_SRC" ]; then exit 1; fi
+
           rm -rf dist/qml
           mkdir -p dist/qml
-          cp -rL "$QML_SRC"/* dist/qml/ 2>&1 | head -5 || true
+          cp -rL "$QML_SRC"/* dist/qml/
+
+          if [ ! -d dist/qml/Qt5Compat/GraphicalEffects ]; then
+            echo "Qt5Compat.GraphicalEffects was not found in the Qt installation"
+            find "$QML_SRC" -iname '*graphicaleffects*' -o -iname '*qt5compat*'
+            exit 1
+          fi
+
+          du -sh dist/qml
+          du -sh dist/qml/* 2>/dev/null | sort -h
 
       - name: Copy plugins
         run: |
+          set -e
           PLUG_SRC=""
           for cand in /ucrt64/share/qt6/plugins /ucrt64/lib/qt6/plugins; do
             if [ -d "$cand" ]; then PLUG_SRC="$cand"; break; fi
           done
           if [ -z "$PLUG_SRC" ]; then exit 1; fi
+
           for sub in platforms imageformats iconengines multimedia styles generic networkinformation tls; do
             if [ -d "$PLUG_SRC/$sub" ]; then
               mkdir -p "dist/$sub"
-              cp -rL "$PLUG_SRC/$sub"/* "dist/$sub/" 2>&1 | head -3 || true
+              cp -rL "$PLUG_SRC/$sub"/* "dist/$sub/" 2>/dev/null || true
             fi
           done
 
@@ -314,6 +371,15 @@ jobs:
           cp /ucrt64/lib/ossl-modules/legacy.dll dist/lib/ossl-modules/ 2>/dev/null || true
           cp -L /ucrt64/bin/libcrypto-3-x64.dll dist/ 2>/dev/null || true
           cp -L /ucrt64/bin/libssl-3-x64.dll dist/ 2>/dev/null || true
+
+      - name: Analyze Windows dist size
+        run: |
+          echo "Largest files:"
+          find dist -type f -printf '%s %p\n' | sort -nr | head -40 | awk '{ size=$1; $1=""; printf "%.2f MB %s\n", size/1048576, $0 }'
+          echo "Directory sizes:"
+          du -sh dist/* 2>/dev/null | sort -h
+          echo "Total dist size:"
+          du -sh dist
 
       - name: Build single exe with NSIS
         shell: bash
@@ -376,7 +442,7 @@ jobs:
 
           "$NSIS" kute.nsi
           [ -f "kute-windows-x86_64.exe" ] || exit 1
-          ls -la kute-windows-x86_64.exe
+          ls -lh kute-windows-x86_64.exe
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v6
