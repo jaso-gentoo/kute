@@ -1,3 +1,4 @@
+
 name: Release
 
 on:
@@ -34,7 +35,7 @@ jobs:
             appstream libtag1-dev libgl1-mesa-dev \
             libwayland-dev libxkbcommon-dev \
             cmake ninja-build patchelf desktop-file-utils \
-            libfuse2 wget curl file imagemagick
+            libfuse2 wget curl file imagemagick ffmpeg
 
       - name: Configure
         run: |
@@ -49,6 +50,26 @@ jobs:
 
       - name: Install to AppDir
         run: DESTDIR=$PWD/AppDir cmake --install build
+
+      - name: Bundle yt-dlp and FFmpeg
+        run: |
+          set -e
+          mkdir -p AppDir/usr/bin
+
+          curl -fL --retry 5 --retry-delay 3 \
+            -o AppDir/usr/bin/yt-dlp \
+            https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_linux
+
+          cp "$(command -v ffmpeg)" AppDir/usr/bin/ffmpeg
+          cp "$(command -v ffprobe)" AppDir/usr/bin/ffprobe
+
+          chmod +x AppDir/usr/bin/yt-dlp
+          chmod +x AppDir/usr/bin/ffmpeg
+          chmod +x AppDir/usr/bin/ffprobe
+
+          AppDir/usr/bin/yt-dlp --version
+          AppDir/usr/bin/ffmpeg -version
+          AppDir/usr/bin/ffprobe -version
 
       - name: Generate PNG icon from JPG
         run: |
@@ -133,6 +154,10 @@ jobs:
           rm -f AppDir/usr/lib/libgio*.so* || true
           rm -f AppDir/usr/lib/libglib*.so* || true
           rm -f AppDir/usr/lib/libgobject*.so* || true
+
+          test -x AppDir/usr/bin/yt-dlp
+          test -x AppDir/usr/bin/ffmpeg
+          test -x AppDir/usr/bin/ffprobe
 
       - name: Build AppImage
         run: |
@@ -221,14 +246,27 @@ jobs:
 
       - name: Prepare dist
         run: |
+          set -e
           mkdir -p dist
           cp build/kute.exe dist/
           cp -L /ucrt64/bin/*.dll dist/
+
           rm -f dist/tcl86.dll dist/tk86.dll
           rm -f dist/libpython*.dll dist/libPyImath*.dll
           rm -f dist/OpenCL.dll
           rm -f dist/Qt6Widgets*.dll dist/Qt6Sql*.dll dist/Qt6Test*.dll
           rm -f dist/Qt6Concurrent*.dll dist/Qt6PrintSupport*.dll dist/Qt6Designer*.dll
+
+          curl -fL --retry 5 --retry-delay 3 \
+            -o dist/yt-dlp.exe \
+            https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe
+
+          cp /ucrt64/bin/ffmpeg.exe dist/
+          cp /ucrt64/bin/ffprobe.exe dist/
+
+          test -s dist/yt-dlp.exe
+          test -s dist/ffmpeg.exe
+          test -s dist/ffprobe.exe
 
       - name: Copy QML modules
         run: |
