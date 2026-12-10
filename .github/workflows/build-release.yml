@@ -25,7 +25,7 @@ jobs:
           host: 'linux'
           target: 'desktop'
           arch: 'linux_gcc_64'
-          modules: 'qtmultimedia qt5compat qtwayland'
+          modules: 'qtmultimedia qt5compat'
           cache: true
 
       - name: Install system deps
