@@ -3,10 +3,10 @@
 ### Added
 - Discover page with YouTube search.
 - Ability to delete the currently selected track directly from the metadata editor.
-- Fixed behavior of track/playlist drop indicator.
 
 ### Fixed
 - Fixed an issue where the track drop indicator could become detached from the cursor when dragging tracks from the bottom to the top of the Library list in edit mode.
+- Fixed behavior of track/playlist drop indicator.
 
 ## v1.5-rc2 — 2026-12-09
 
