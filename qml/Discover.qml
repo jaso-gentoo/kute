@@ -627,26 +627,35 @@ Item {
                             Item {
                                 id: coverContainer
 
-                                width: 80
-                                height: 45
-                                clip: true
+                                width: 70
+                                height: 35
 
                                 Rectangle {
                                     anchors.fill: parent
                                     radius: 6
                                     color: "#252525"
-                                }
+                                    clip: true
 
-                                Image {
-                                    id: coverImage
+                                    Image {
+                                        id: coverImage
 
-                                    anchors.fill: parent
-                                    source: resultItem.thumbnail
-                                    fillMode: Image.PreserveAspectFit
-                                    asynchronous: true
-                                    cache: true
-                                    sourceSize.width: 320
-                                    sourceSize.height: 180
+                                        anchors.fill: parent
+                                        source: resultItem.thumbnail
+                                        fillMode: Image.PreserveAspectCrop
+                                        asynchronous: true
+                                        cache: true
+                                        sourceSize.width: 320
+                                        sourceSize.height: 180
+
+                                        layer.enabled: true
+                                        layer.effect: OpacityMask {
+                                            maskSource: Rectangle {
+                                                width: coverImage.width
+                                                height: coverImage.height
+                                                radius: 6
+                                            }
+                                        }
+                                    }
                                 }
                             }
 

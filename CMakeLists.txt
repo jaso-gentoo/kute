@@ -95,7 +95,7 @@ qt_add_qml_module(kute
         qml/SearchView.qml
         qml/MetadataView.qml
         qml/LyricsView.qml
-                qml/Sidebar.qml
+        qml/Sidebar.qml
         qml/ModalOverlay.qml
         qml/TrackList.qml
         qml/TrackItem.qml
