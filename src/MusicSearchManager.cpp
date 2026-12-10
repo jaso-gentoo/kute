@@ -1,3 +1,4 @@
+
 #include "MusicSearchManager.h"
 
 #include <QJsonArray>
@@ -9,9 +10,106 @@
 #include <QStandardPaths>
 #include <QCryptographicHash>
 #include <QUrl>
+#include <QSet>
+#include <QTimer>
+
+SearchResultsModel::SearchResultsModel(QObject *parent)
+    : QAbstractListModel(parent) {
+}
+
+int SearchResultsModel::rowCount(const QModelIndex &parent) const {
+    if (parent.isValid())
+        return 0;
+
+    return m_items.size();
+}
+
+QVariant SearchResultsModel::data(const QModelIndex &index, int role) const {
+    if (!index.isValid() || index.row() < 0 || index.row() >= m_items.size())
+        return {};
+
+    const QVariantMap item = m_items.at(index.row()).toMap();
+
+    switch (role) {
+    case IdentifierRole:
+        return item.value(QStringLiteral("identifier"));
+    case TitleRole:
+        return item.value(QStringLiteral("title"));
+    case CreatorRole:
+        return item.value(QStringLiteral("creator"));
+    case DurationRole:
+        return item.value(QStringLiteral("duration"));
+    case ThumbnailRole:
+        return item.value(QStringLiteral("thumbnail"));
+    default:
+        return {};
+    }
+}
+
+QHash<int, QByteArray> SearchResultsModel::roleNames() const {
+    return {
+        {IdentifierRole, "identifier"},
+        {TitleRole, "title"},
+        {CreatorRole, "creator"},
+        {DurationRole, "duration"},
+        {ThumbnailRole, "thumbnail"}
+    };
+}
+
+int SearchResultsModel::count() const {
+    return m_items.size();
+}
+
+QVariantList SearchResultsModel::items() const {
+    return m_items;
+}
+
+QVariantMap SearchResultsModel::itemAt(int index) const {
+    if (index < 0 || index >= m_items.size())
+        return {};
+
+    return m_items.at(index).toMap();
+}
+
+void SearchResultsModel::clear() {
+    if (m_items.isEmpty())
+        return;
+
+    beginResetModel();
+    m_items.clear();
+    endResetModel();
+
+    emit countChanged();
+}
+
+void SearchResultsModel::replace(const QVariantList &items) {
+    beginResetModel();
+    m_items = items;
+    endResetModel();
+
+    emit countChanged();
+}
+
+void SearchResultsModel::append(const QVariantList &items) {
+    if (items.isEmpty())
+        return;
+
+    const int first = m_items.size();
+    const int last = first + items.size() - 1;
+
+    beginInsertRows(QModelIndex(), first, last);
+
+    for (const QVariant &item : items)
+        m_items.append(item);
+
+    endInsertRows();
+
+    emit countChanged();
+}
 
 MusicSearchManager::MusicSearchManager(QObject *parent)
-    : QObject(parent) {
+    : QObject(parent),
+      m_results(this) {
     connect(&m_process, &QProcess::readyReadStandardOutput,
             this, &MusicSearchManager::readStandardOutput);
 
@@ -29,8 +127,8 @@ MusicSearchManager::MusicSearchManager(QObject *parent)
     QDir().mkpath(previewCacheDirectory());
 }
 
-QVariantList MusicSearchManager::results() const {
-    return m_results;
+SearchResultsModel *MusicSearchManager::results() const {
+    return const_cast<SearchResultsModel *>(&m_results);
 }
 
 bool MusicSearchManager::searching() const {
@@ -63,6 +161,10 @@ QString MusicSearchManager::error() const {
 
 QString MusicSearchManager::status() const {
     return m_status;
+}
+
+bool MusicSearchManager::hasMoreResults() const {
+    return m_hasMoreResults;
 }
 
 void MusicSearchManager::setSearching(bool value) {
@@ -131,6 +233,14 @@ void MusicSearchManager::setStatus(const QString &value) {
     emit statusChanged();
 }
 
+void MusicSearchManager::setHasMoreResults(bool value) {
+    if (m_hasMoreResults == value)
+        return;
+
+    m_hasMoreResults = value;
+    emit hasMoreResultsChanged();
+}
+
 QString MusicSearchManager::previewCacheDirectory() const {
     QString path = QStandardPaths::writableLocation(QStandardPaths::CacheLocation);
 
@@ -169,6 +279,14 @@ void MusicSearchManager::startProcess(
     Operation operation
 ) {
     if (m_process.state() != QProcess::NotRunning) {
+        if (m_operation == Operation::SearchMore &&
+            (operation == Operation::Preview ||
+             operation == Operation::Download)) {
+            m_loadingMore = false;
+            m_resumeLoadingMore = true;
+            setSearching(false);
+        }
+
         m_operation = Operation::None;
         m_process.kill();
         m_process.waitForFinished(1000);
@@ -183,12 +301,14 @@ void MusicSearchManager::startProcess(
 
     if (executable.isEmpty()) {
         m_operation = Operation::None;
+        m_loadingMore = false;
         setError(QStringLiteral("yt-dlp was not found."));
         setSearching(false);
         setDownloading(false);
         setPreviewing(false);
         setPreviewingUrl({});
         setPreviewingPath({});
+        schedulePendingSearchResume();
         return;
     }
 
@@ -204,18 +324,21 @@ void MusicSearchManager::search(const QString &query) {
     if (term.isEmpty() || m_downloading)
         return;
 
+    m_resumeLoadingMore = false;
+
     if (m_operation == Operation::Preview && !m_previewing)
         stopPreview();
 
-    if (m_operation == Operation::Search)
-        setSearching(false);
+    m_searchQuery = term;
+    m_searchOffset = 0;
+    m_loadingMore = false;
 
+    setHasMoreResults(false);
     setError({});
     setStatus(QStringLiteral("Searching…"));
     setSearching(true);
 
     m_results.clear();
-    emit resultsChanged();
 
     startProcess({
         QStringLiteral("--ignore-errors"),
@@ -223,8 +346,44 @@ void MusicSearchManager::search(const QString &query) {
         QStringLiteral("--flat-playlist"),
         QStringLiteral("--dump-single-json"),
         QStringLiteral("--skip-download"),
-        QStringLiteral("ytsearch20:") + term
+        QStringLiteral("--playlist-start"),
+        QStringLiteral("1"),
+        QStringLiteral("--playlist-end"),
+        QString::number(SearchPageSize),
+        QStringLiteral("ytsearch%1:").arg(SearchPageSize) + term
     }, Operation::Search);
+}
+
+void MusicSearchManager::loadMoreResults() {
+    if (m_searchQuery.isEmpty() ||
+        m_downloading ||
+        m_searching ||
+        !m_hasMoreResults ||
+        m_loadingMore ||
+        m_operation != Operation::None)
+        return;
+
+    m_loadingMore = true;
+
+    const int start = m_searchOffset + 1;
+    const int end = m_searchOffset + SearchPageSize;
+
+    setError({});
+    setStatus(QStringLiteral("Loading more results…"));
+    setSearching(true);
+
+    startProcess({
+        QStringLiteral("--ignore-errors"),
+        QStringLiteral("--no-warnings"),
+        QStringLiteral("--flat-playlist"),
+        QStringLiteral("--dump-single-json"),
+        QStringLiteral("--skip-download"),
+        QStringLiteral("--playlist-start"),
+        QString::number(start),
+        QStringLiteral("--playlist-end"),
+        QString::number(end),
+        QStringLiteral("ytsearch%1:").arg(end) + m_searchQuery
+    }, Operation::SearchMore);
 }
 
 QVariantList MusicSearchManager::parseSearchResults(const QByteArray &data) const {
@@ -308,7 +467,7 @@ void MusicSearchManager::preview(const QString &identifier) {
     m_previewThumbnail.clear();
     m_previewDurationMs = 0;
 
-    for (const QVariant &entry : m_results) {
+    for (const QVariant &entry : m_results.items()) {
         const QVariantMap item = entry.toMap();
 
         if (item.value(QStringLiteral("identifier")).toString() != identifier)
@@ -340,6 +499,7 @@ void MusicSearchManager::preview(const QString &identifier) {
 
     if (!cachedPath.isEmpty()) {
         emitPreviewReady(cachedPath);
+        schedulePendingSearchResume();
         return;
     }
 
@@ -401,6 +561,8 @@ void MusicSearchManager::stopPreview() {
     setPreviewingUrl({});
     setPreviewingPath({});
     setStatus({});
+
+    schedulePendingSearchResume();
 }
 
 void MusicSearchManager::clearPreviewState() {
@@ -477,6 +639,8 @@ void MusicSearchManager::cancelDownload() {
     setDownloading(false);
     setDownloadProgress(0);
     setStatus(QStringLiteral("Download cancelled"));
+
+    schedulePendingSearchResume();
 }
 
 void MusicSearchManager::readStandardOutput() {
@@ -526,8 +690,16 @@ void MusicSearchManager::processFinished(
     if (operation == Operation::None)
         return;
 
-    if (operation == Operation::Search) {
-        finishSearch(m_standardOutput, exitCode);
+    if (operation == Operation::Search ||
+        operation == Operation::SearchMore) {
+        if (exitStatus != QProcess::NormalExit)
+            exitCode = -1;
+
+        finishSearch(
+            m_standardOutput,
+            exitCode,
+            operation == Operation::SearchMore
+        );
         return;
     }
 
@@ -557,8 +729,11 @@ void MusicSearchManager::processError(QProcess::ProcessError error) {
     setError(QStringLiteral("Could not start yt-dlp. Check that it is installed."));
     setStatus({});
 
-    if (operation == Operation::Search)
+    if (operation == Operation::Search ||
+        operation == Operation::SearchMore) {
+        m_loadingMore = false;
         setSearching(false);
+    }
 
     if (operation == Operation::Download)
         setDownloading(false);
@@ -568,29 +743,91 @@ void MusicSearchManager::processError(QProcess::ProcessError error) {
         setPreviewingUrl({});
         setPreviewingPath({});
     }
+
+    schedulePendingSearchResume();
 }
 
-void MusicSearchManager::finishSearch(const QByteArray &output, int exitCode) {
+void MusicSearchManager::schedulePendingSearchResume() {
+    if (!m_resumeLoadingMore)
+        return;
+
+    QTimer::singleShot(0, this, [this]() {
+        if (!m_resumeLoadingMore ||
+            m_operation != Operation::None ||
+            m_downloading ||
+            m_searching)
+            return;
+
+        m_resumeLoadingMore = false;
+        loadMoreResults();
+    });
+}
+
+void MusicSearchManager::finishSearch(
+    const QByteArray &output,
+    int exitCode,
+    bool append
+) {
+    m_loadingMore = false;
     setSearching(false);
 
     if (exitCode != 0) {
-        setError(QString::fromUtf8(m_standardError).trimmed());
+        QString message = QString::fromUtf8(m_standardError).trimmed();
 
-        if (m_error.isEmpty())
-            setError(QStringLiteral("Search failed."));
+        if (message.isEmpty()) {
+            message = append
+                ? QStringLiteral("Could not load more results.")
+                : QStringLiteral("Search failed.");
+        }
 
+        setError(message);
         setStatus({});
         return;
     }
 
-    m_results = parseSearchResults(output);
-    emit resultsChanged();
+    const QVariantList page = parseSearchResults(output);
 
-    setStatus(
-        m_results.isEmpty()
-            ? QStringLiteral("No video results found")
-            : QStringLiteral("%1 results").arg(m_results.size())
-    );
+    if (append) {
+        QSet<QString> existingIds;
+
+        for (const QVariant &entry : m_results.items()) {
+            existingIds.insert(
+                entry.toMap().value(QStringLiteral("identifier")).toString()
+            );
+        }
+
+        QVariantList newItems;
+
+        for (const QVariant &entry : page) {
+            const QString identifier = entry.toMap()
+                .value(QStringLiteral("identifier")).toString();
+
+            if (identifier.isEmpty() || existingIds.contains(identifier))
+                continue;
+
+            newItems.append(entry);
+            existingIds.insert(identifier);
+        }
+
+        m_results.append(newItems);
+    } else {
+        m_results.replace(page);
+    }
+
+    if (append)
+        m_searchOffset += SearchPageSize;
+    else
+        m_searchOffset = SearchPageSize;
+
+    setHasMoreResults(page.size() >= SearchPageSize);
+
+    if (m_results.count() == 0) {
+        setStatus(QStringLiteral("No video results found"));
+    } else if (m_hasMoreResults) {
+        setStatus(QStringLiteral("%1 results · Scroll for more").arg(m_results.count()));
+    } else {
+        setStatus(QStringLiteral("%1 results").arg(m_results.count()));
+    }
 }
 
 void MusicSearchManager::finishPreview(const QByteArray &output, int exitCode) {
@@ -623,10 +860,13 @@ void MusicSearchManager::finishPreview(const QByteArray &output, int exitCode) {
         setPreviewing(false);
         setPreviewingUrl({});
         setPreviewingPath({});
+
+        schedulePendingSearchResume();
         return;
     }
 
     emitPreviewReady(path);
+    schedulePendingSearchResume();
 }
 
 void MusicSearchManager::finishDownload(
@@ -642,6 +882,7 @@ void MusicSearchManager::finishDownload(
             setError(QStringLiteral("Download failed."));
 
         setStatus({});
+        schedulePendingSearchResume();
         return;
     }
 
@@ -673,10 +914,13 @@ void MusicSearchManager::finishDownload(
     if (path.isEmpty()) {
         setError(QStringLiteral("Download finished, but the output file could not be located."));
         setStatus({});
+        schedulePendingSearchResume();
         return;
     }
 
     setDownloadProgress(100);
     setStatus(QStringLiteral("Download complete"));
     emit downloadFinished(path);
+
+    schedulePendingSearchResume();
 }

@@ -1,3 +1,4 @@
+
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Layouts
@@ -9,12 +10,29 @@ Item {
     property string query: ""
 
     function runSearch() {
-        if (query.trim().length > 0)
+        if (query.trim().length > 0) {
+            resultsView.contentY = 0
             searchManager.search(query)
+        }
     }
 
     function clearSearchFocus() {
         searchField.focus = false
+    }
+
+    function maybeLoadMore() {
+        if (!searchManager.hasMoreResults ||
+            searchManager.searching ||
+            searchManager.downloading ||
+            searchManager.results.count === 0)
+            return
+
+        const remaining = resultsView.contentHeight -
+                          resultsView.contentY -
+                          resultsView.height
+
+        if (remaining <= 300)
+            searchManager.loadMoreResults()
     }
 
     Connections {
@@ -41,6 +59,14 @@ Item {
                 if (separator > 0)
                     library.loadFolder(path.substring(0, separator))
             }
+        }
+    }
+
+    Connections {
+        target: searchManager.results
+
+        function onCountChanged() {
+            Qt.callLater(root.maybeLoadMore)
         }
     }
 
@@ -243,7 +269,7 @@ Item {
                     spacing: 6
 
                     Text {
-                        text: searchManager.results.length > 0
+                        text: searchManager.results.count > 0
                             ? "Results"
                             : "Discover"
 
@@ -391,7 +417,7 @@ Item {
                         anchors.centerIn: parent
                         spacing: 5
 
-                        opacity: searchManager.results.length === 0 &&
+                        opacity: searchManager.results.count === 0 &&
                                  !searchManager.searching ? 1 : 0
 
                         visible: opacity > 0.01
@@ -435,9 +461,18 @@ Item {
                         clip: true
                         spacing: 2
                         boundsBehavior: Flickable.StopAtBounds
+                        cacheBuffer: 600
 
-                        opacity: searchManager.results.length > 0 ? 1 : 0
-                        visible: opacity > 0.01 || searchManager.results.length > 0
+                        opacity: searchManager.results.count > 0 ? 1 : 0
+                        visible: opacity > 0.01 || searchManager.results.count > 0
+
+                        onContentYChanged: Qt.callLater(root.maybeLoadMore)
+                        onContentHeightChanged: Qt.callLater(root.maybeLoadMore)
+                        onAtYEndChanged: {
+                            if (atYEnd)
+                                Qt.callLater(root.maybeLoadMore)
+                        }
+                        onMovementEnded: Qt.callLater(root.maybeLoadMore)
 
                         Behavior on opacity {
                             NumberAnimation {
@@ -446,12 +481,70 @@ Item {
                             }
                         }
 
+                        NumberAnimation {
+                            id: resultsWheel
+
+                            target: resultsView
+                            property: "contentY"
+                            duration: 260
+                            easing.type: Easing.OutCubic
+                        }
+
+                        WheelHandler {
+                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                            blocking: true
+
+                            onWheel: function(event) {
+                                const delta = event.pixelDelta.y !== 0
+                                    ? event.pixelDelta.y * 3.5
+                                    : (event.angleDelta.y / 120.0) * 140
+
+                                if (delta === 0)
+                                    return
+
+                                const minY = resultsView.originY
+                                const maxY = Math.max(
+                                    minY,
+                                    resultsView.originY +
+                                    resultsView.contentHeight -
+                                    resultsView.height
+                                )
+
+                                const currentTarget = resultsWheel.running
+                                    ? resultsWheel.to
+                                    : resultsView.contentY
+
+                                const target = Math.max(
+                                    minY,
+                                    Math.min(maxY, currentTarget - delta)
+                                )
+
+                                resultsWheel.stop()
+                                resultsWheel.from = resultsView.contentY
+                                resultsWheel.to = target
+                                resultsWheel.duration = Math.min(
+                                    550,
+                                    Math.max(
+                                        240,
+                                        Math.abs(target - resultsView.contentY) * 1.2
+                                    )
+                                )
+                                resultsWheel.start()
+
+                                event.accepted = true
+                            }
+                        }
+
                         delegate: Rectangle {
                             id: resultItem
 
-                            required property var modelData
+                            required property string identifier
+                            required property string title
+                            required property string creator
+                            required property int duration
+                            required property string thumbnail
 
-                            width: resultsView.width
+                            width: resultsView.width - resultsScrollBar.width
                             height: 45
                             radius: 7
 
@@ -483,7 +576,7 @@ Item {
 
                                 onClicked: {
                                     root.clearSearchFocus()
-                                    searchManager.preview(modelData.identifier)
+                                    searchManager.preview(resultItem.identifier)
                                 }
                             }
 
@@ -509,7 +602,7 @@ Item {
                                         id: coverImage
 
                                         anchors.fill: parent
-                                        source: modelData.thumbnail || ""
+                                        source: resultItem.thumbnail
                                         fillMode: Image.PreserveAspectCrop
                                         asynchronous: true
                                         cache: true
@@ -531,7 +624,7 @@ Item {
                                         radius: 5
                                         color: "#000000"
                                         opacity: rowMouse.containsMouse ||
-                                                searchManager.previewingUrl === modelData.identifier
+                                                searchManager.previewingUrl === resultItem.identifier
                                             ? 0.38
                                             : 0
 
@@ -544,7 +637,7 @@ Item {
                                         Icon {
                                             anchors.centerIn: parent
 
-                                            glyph: searchManager.previewingUrl === modelData.identifier &&
+                                            glyph: searchManager.previewingUrl === resultItem.identifier &&
                                                    searchManager.previewing &&
                                                    library.isPlaying
                                                 ? ""
@@ -554,7 +647,7 @@ Item {
                                             iconColor: "white"
 
                                             opacity: rowMouse.containsMouse ||
-                                                     searchManager.previewingUrl === modelData.identifier
+                                                     searchManager.previewingUrl === resultItem.identifier
                                                 ? 1
                                                 : 0
 
@@ -574,9 +667,9 @@ Item {
                                     Text {
                                         Layout.fillWidth: true
 
-                                        text: modelData.title
+                                        text: resultItem.title
 
-                                        color: searchManager.previewingUrl === modelData.identifier
+                                        color: searchManager.previewingUrl === resultItem.identifier
                                             ? theme.primary
                                             : theme.onSurface
 
@@ -589,17 +682,17 @@ Item {
                                         Layout.fillWidth: true
 
                                         text: {
-                                            const creator = modelData.creator || "YouTube"
-                                            const duration = Number(modelData.duration || 0)
+                                            const creatorName = resultItem.creator || "YouTube"
+                                            const trackDuration = Number(resultItem.duration || 0)
 
-                                            if (duration <= 0)
-                                                return creator
+                                            if (trackDuration <= 0)
+                                                return creatorName
 
-                                            const minutes = Math.floor(duration / 60)
-                                            const seconds = Math.floor(duration % 60)
+                                            const minutes = Math.floor(trackDuration / 60)
+                                            const seconds = Math.floor(trackDuration % 60)
                                                 .toString().padStart(2, "0")
 
-                                            return creator + " · " + minutes + ":" + seconds
+                                            return creatorName + " · " + minutes + ":" + seconds
                                         }
 
                                         color: theme.outline
@@ -625,8 +718,8 @@ Item {
                                     onClicked: {
                                         root.clearSearchFocus()
                                         searchManager.download(
-                                            modelData.identifier,
-                                            modelData.title,
+                                            resultItem.identifier,
+                                            resultItem.title,
                                             library.folder
                                         )
                                     }
@@ -670,60 +763,36 @@ Item {
                             }
                         }
 
-                        WheelHandler {
-                            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                            blocking: true
+                        ScrollBar.vertical: ScrollBar {
+                            id: resultsScrollBar
 
-                            onWheel: function(event) {
-                                const maxY = Math.max(
-                                    0,
-                                    resultsView.contentHeight - resultsView.height
-                                )
+                            policy: ScrollBar.AlwaysOn
+                            width: 10
+                            interactive: true
 
-                                let dy = 0
-
-                                if (Math.abs(event.pixelDelta.y) > 0)
-                                    dy = event.pixelDelta.y * 3.5
-                                else
-                                    dy = (event.angleDelta.y / 120.0) * 140
-
-                                const currentTarget = resultsWheelAnimation.running
-                                    ? resultsWheelAnimation.to
-                                    : resultsView.contentY
-
-                                const target = Math.max(
-                                    0,
-                                    Math.min(maxY, currentTarget - dy)
-                                )
-
-                                if (Math.abs(target - resultsView.contentY) < 0.5) {
-                                    event.accepted = true
-                                    return
-                                }
-
-                                resultsWheelAnimation.stop()
-                                resultsWheelAnimation.from = resultsView.contentY
-                                resultsWheelAnimation.to = target
-                                resultsWheelAnimation.duration = Math.min(
-                                    550,
-                                    Math.max(
-                                        240,
-                                        Math.abs(target - resultsView.contentY) * 1.2
-                                    )
-                                )
-                                resultsWheelAnimation.start()
-
-                                event.accepted = true
+                            onPressedChanged: {
+                                if (pressed)
+                                    resultsWheel.stop()
                             }
-                        }
 
-                        NumberAnimation {
-                            id: resultsWheelAnimation
+                            contentItem: Rectangle {
+                                implicitWidth: 5
+                                radius: 2.5
+                                color: theme.outline
+                                opacity: resultsScrollBar.pressed
+                                    ? 0.8
+                                    : resultsScrollBar.hovered
+                                        ? 0.55
+                                        : 0.3
 
-                            target: resultsView
-                            property: "contentY"
-                            duration: 300
-                            easing.type: Easing.OutCubic
+                                Behavior on opacity {
+                                    NumberAnimation {
+                                        duration: 140
+                                    }
+                                }
+                            }
+
+                            background: Item {}
                         }
                     }
                 }
