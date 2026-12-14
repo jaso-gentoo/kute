@@ -8,6 +8,14 @@ on:
         description: 'Release tag (e.g. v1.0, v1.1)'
         required: true
         default: 'v1.0'
+      release_type:
+        description: 'Release type'
+        required: true
+        type: choice
+        default: release
+        options:
+          - release
+          - prerelease
 
 permissions:
   contents: write
@@ -609,6 +617,8 @@ jobs:
             FileClose $0
 
           launch_app:
+            SetOutPath "$INSTDIR\app"
+            System::Call 'Kernel32::SetEnvironmentVariableW(w "PATH", w "$INSTDIR\app;$INSTDIR\app\bin;$%PATH%")'
             Exec '"$INSTDIR\app\kute.exe"'
             Goto done
 
@@ -684,7 +694,6 @@ jobs:
         run: |
           gh release delete "${{ github.event.inputs.version }}" \
             --repo "${{ github.repository }}" --yes --cleanup-tag 2>/dev/null || true
-
       - name: Create release
         uses: softprops/action-gh-release@v3
         with:
@@ -692,8 +701,8 @@ jobs:
           name: "kute ${{ github.event.inputs.version }}"
           body_path: release_body.md
           draft: false
-          prerelease: false
-          make_latest: true
+          prerelease: ${{ github.event.inputs.release_type == 'prerelease' }}
+          make_latest: ${{ github.event.inputs.release_type == 'release' }}
           files: |
             downloads/linux-appimage/kute-x86_64.AppImage
             downloads/windows-portable/kute-windows-x86_64.exe
