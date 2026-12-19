@@ -341,6 +341,63 @@ jobs:
           echo "Qt5Compat deployment:"
           find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print
 
+      - name: Remove host-provided graphics and font libraries
+        run: |
+          set -e
+
+          find AppDir/usr \
+            \( -type f -o -type l \) \
+            \( \
+              -name 'libwayland-*.so*' -o \
+              -name 'libxkbcommon*.so*' -o \
+              -name 'libxcb*.so*' -o \
+              -name 'libX*.so*' -o \
+              -name 'libICE.so*' -o \
+              -name 'libSM.so*' -o \
+              -name 'libfontconfig.so*' -o \
+              -name 'libfreetype.so*' -o \
+              -name 'libEGL*.so*' -o \
+              -name 'libGL*.so*' -o \
+              -name 'libGLES*.so*' -o \
+              -name 'libOpenGL*.so*' -o \
+              -name 'libgbm.so*' -o \
+              -name 'libdrm*.so*' -o \
+              -name 'libglapi.so*' \
+            \) \
+            -print -delete
+
+          find AppDir/usr -type f \
+            \( -name '*_dri.so' -o -name 'libvulkan_*.so*' \) \
+            -print -delete
+
+          if find AppDir/usr \
+            \( -type f -o -type l \) \
+            \( \
+              -name 'libwayland-*.so*' -o \
+              -name 'libxkbcommon*.so*' -o \
+              -name 'libxcb*.so*' -o \
+              -name 'libX*.so*' -o \
+              -name 'libICE.so*' -o \
+              -name 'libSM.so*' -o \
+              -name 'libfontconfig.so*' -o \
+              -name 'libfreetype.so*' -o \
+              -name 'libEGL*.so*' -o \
+              -name 'libGL*.so*' -o \
+              -name 'libGLES*.so*' -o \
+              -name 'libOpenGL*.so*' -o \
+              -name 'libgbm.so*' -o \
+              -name 'libdrm*.so*' -o \
+              -name 'libglapi.so*' -o \
+              -name 'libvulkan_*.so*' -o \
+              -name '*_dri.so' \
+            \) \
+            -print -quit | grep -q .; then
+            echo "Host graphics or font libraries remain in AppDir"
+            exit 1
+          fi
+
+          echo "AppDir will use host Wayland, X11, Mesa and Fontconfig libraries"
+
       - name: Build AppImage
         run: |
           set -e
