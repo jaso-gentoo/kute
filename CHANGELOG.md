@@ -1,3 +1,11 @@
+## v1.6-rc0 — 2026-12-26
+
+### Changed
+- Discord RPC style
+
+### Fixed
+- OpenGL render mode
+
 ## v1.6-rc0 — 2026-12-10
 
 ### Added
