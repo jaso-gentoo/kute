@@ -43,6 +43,10 @@ private:
     QLocalSocket *m_socket = nullptr;
     QTimer       *m_reconnectTimer = nullptr;
     QTimer       *m_throttleTimer = nullptr;
+    QTimer       *m_ackTimer = nullptr;
+    QTimer       *m_refreshTimer = nullptr;
+    QString       m_sentNonce;
+    qint64        m_lastChange = 0;
 
     QString       m_clientId = "1488264103607926834";
     bool          m_connected = false;

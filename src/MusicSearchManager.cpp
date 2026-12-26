@@ -12,6 +12,7 @@
 #include <QUrl>
 #include <QSet>
 #include <QTimer>
+#include <QCoreApplication>
 
 SearchResultsModel::SearchResultsModel(QObject *parent)
     : QAbstractListModel(parent) {
@@ -301,9 +302,18 @@ void MusicSearchManager::startProcess(
     m_standardOutput.clear();
     m_standardError.clear();
 
-    const QString executable = QStandardPaths::findExecutable(
-        QStringLiteral("yt-dlp")
-    );
+    QString executableName = QStringLiteral("yt-dlp");
+
+#ifdef Q_OS_WIN
+    executableName += QStringLiteral(".exe");
+#endif
+
+    QString executable = QDir(
+        QCoreApplication::applicationDirPath()
+    ).filePath(executableName);
+
+    if (!QFileInfo(executable).isFile())
+        executable = QStandardPaths::findExecutable(executableName);
 
     if (executable.isEmpty()) {
         m_operation = Operation::None;
