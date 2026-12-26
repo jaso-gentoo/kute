@@ -349,6 +349,8 @@ jobs:
             \( -type f -o -type l \) \
             \( \
               -name 'libwayland-*.so*' -o \
+              -name 'libstdc++.so*' -o \
+              -name 'libgcc_s.so*' -o \
               -name 'libxkbcommon*.so*' -o \
               -name 'libxcb*.so*' -o \
               -name 'libX*.so*' -o \
@@ -374,6 +376,8 @@ jobs:
             \( -type f -o -type l \) \
             \( \
               -name 'libwayland-*.so*' -o \
+              -name 'libstdc++.so*' -o \
+              -name 'libgcc_s.so*' -o \
               -name 'libxkbcommon*.so*' -o \
               -name 'libxcb*.so*' -o \
               -name 'libX*.so*' -o \
