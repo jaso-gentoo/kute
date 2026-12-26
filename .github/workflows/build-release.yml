@@ -642,15 +642,16 @@ jobs:
  
             cat <<'NSI'
           Unicode true
-          SilentInstall silent
+          Name "kute"
           RequestExecutionLevel user
           SetCompressor /SOLID lzma
           SetCompressorDictSize 64
           OutFile "kute-windows-x86_64.exe"
           Icon "packaging\kute.ico"
           InstallDir "$LOCALAPPDATA\kute"
-          ShowInstDetails nevershow
+          ShowInstDetails show
           AutoCloseWindow true
+          Page instfiles
  
           Section
             CreateDirectory "$INSTDIR"
