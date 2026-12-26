@@ -1,4 +1,4 @@
-## v1.6-rc0 — 2026-12-26
+## v1.6-rc1 — 2026-12-26
 
 ### Changed
 - Discord RPC style
