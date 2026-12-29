@@ -8,6 +8,9 @@
 #include <QProcess>
 #include <QStringList>
 #include <QByteArray>
+#include <QNetworkAccessManager>
+
+class QNetworkReply;
 
 class SearchResultsModel : public QAbstractListModel {
     Q_OBJECT
@@ -123,16 +126,20 @@ private:
     void processError(QProcess::ProcessError error);
     void schedulePendingSearchResume();
 
-    void finishSearch(const QByteArray &output, int exitCode, bool append);
+    void requestSongs(bool append);
+    void finishSearch(const QByteArray &output, const QString &failure, bool append);
     void finishPreview(const QByteArray &output, int exitCode);
     void finishDownload(const QByteArray &output, const QByteArray &errorOutput, int exitCode);
     void emitPreviewReady(const QString &path);
 
-    QVariantList parseSearchResults(const QByteArray &data) const;
+    QVariantList parseSearchResults(const QByteArray &data, QString &continuation) const;
     QString previewCacheDirectory() const;
     QString findCachedPreview(const QString &baseName) const;
 
     QProcess m_process;
+    QNetworkAccessManager m_network;
+    QNetworkReply *m_reply = nullptr;
+    QString m_continuation;
     SearchResultsModel m_results;
 
     QByteArray m_standardOutput;

@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
@@ -463,7 +462,7 @@ Item {
                         clip: true
                         spacing: 2
                         boundsBehavior: Flickable.StopAtBounds
-                        cacheBuffer: 600
+                        cacheBuffer: 180
 
                         opacity: searchManager.results.count > 0 ? 1 : 0
                         visible: opacity > 0.01 || searchManager.results.count > 0
@@ -624,40 +623,49 @@ Item {
                                 spacing: 7
                                 z: 1
 
-                            Item {
-                                id: coverContainer
+                                Item {
+                                    id: coverContainer
 
-                                width: 70
-                                height: 35
+                                    width: 35
+                                    height: 35
 
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: 6
-                                    color: "#252525"
-                                    clip: true
-
-                                    Image {
-                                        id: coverImage
-
+                                    Rectangle {
                                         anchors.fill: parent
-                                        source: resultItem.thumbnail
-                                        fillMode: Image.PreserveAspectCrop
-                                        asynchronous: true
-                                        cache: true
-                                        sourceSize.width: 320
-                                        sourceSize.height: 180
+                                        radius: 6
+                                        color: "#252525"
+                                        clip: true
 
-                                        layer.enabled: true
-                                        layer.effect: OpacityMask {
-                                            maskSource: Rectangle {
-                                                width: coverImage.width
-                                                height: coverImage.height
-                                                radius: 6
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            glyph: ""
+                                            iconSize: 17
+                                            iconColor: "#777777"
+                                            visible: coverImage.status !== Image.Ready
+                                        }
+
+                                        Image {
+                                            id: coverImage
+
+                                            anchors.fill: parent
+                                            source: resultItem.thumbnail
+                                            fillMode: Image.PreserveAspectCrop
+                                            asynchronous: true
+                                            cache: true
+                                            sourceSize.width: 320
+                                            sourceSize.height: 180
+                                            visible: status === Image.Ready
+
+                                            layer.enabled: status === Image.Ready
+                                            layer.effect: OpacityMask {
+                                                maskSource: Rectangle {
+                                                    width: coverImage.width
+                                                    height: coverImage.height
+                                                    radius: 6
+                                                }
                                             }
                                         }
                                     }
                                 }
-                            }
 
                                 ColumnLayout {
                                     Layout.fillWidth: true
