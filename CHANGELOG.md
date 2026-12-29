@@ -1,3 +1,8 @@
+## v1.6-rc2 — 2026-12-29
+
+### Changed
+- Youtube songs searching method
+
 ## v1.6-rc1 — 2026-12-26
 
 ### Changed
