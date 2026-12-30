@@ -3,7 +3,7 @@
 ### Added
 - Track **Trim** ability in **Metadata View**
 - Application version now displays in **Discord Rich Presence**
-  Fulscreen mode for tracks `Ctrl`+ `G`
+- Fulscreen mode for tracks `Ctrl`+ `G`
 
 ## v1.6-rc3 — 2026-12-30
 
