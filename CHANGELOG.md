@@ -1,3 +1,9 @@
+## v1.7-rc0 — 2027-01-01
+
+### Added
+- Track **Trim** ability in **Metadata View**
+- Application version now displays in **Discord Rich Presence**
+
 ## v1.6-rc3 — 2026-12-30
 
 ### Added
