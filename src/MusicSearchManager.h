@@ -110,13 +110,10 @@ signals:
 private:
     enum class Operation {
         None,
-        Search,
-        SearchMore,
         Preview,
         Download
     };
 
-    static constexpr int SearchPageSize = 50;
 
     void fetchCover(QStringList urls, const QString &title);
     void setSearching(bool value);
@@ -134,7 +131,6 @@ private:
     void readStandardError();
     void processFinished(int exitCode, QProcess::ExitStatus exitStatus);
     void processError(QProcess::ProcessError error);
-    void schedulePendingSearchResume();
 
     void requestSongs(bool append);
     void sendSearchRequest(int kind, bool append);
@@ -179,10 +175,8 @@ private:
     bool m_previewing = false;
     bool m_hasMoreResults = false;
     bool m_loadingMore = false;
-    bool m_resumeLoadingMore = false;
 
     int m_downloadProgress = 0;
-    int m_searchOffset = 0;
 
     qint64 m_previewDurationMs = 0;
 };

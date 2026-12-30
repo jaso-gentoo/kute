@@ -956,9 +956,13 @@ ApplicationWindow {
             target: focusDropper.field
             ignoreUnknownSignals: true
 
-            function onAccepted() { focusDropper.field.focus = false }
+            function onAccepted() {
+                if (focusDropper.field)
+                    focusDropper.field.focus = false
+            }
+
             function onVisibleChanged() {
-                if (!focusDropper.field.visible)
+                if (focusDropper.field && !focusDropper.field.visible)
                     focusDropper.field.focus = false
             }
         }

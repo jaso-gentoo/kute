@@ -72,34 +72,6 @@ void Library::playIndex(int index) {
     playFromModel(&m_tracks, index);
 }
 
-void Library::playSearchIndex(int index) {
-    if (index < 0 || index >= m_searchResults.count())
-        return;
-
-    const Track *t = m_searchResults.at(index);
-
-    if (!t)
-        return;
-
-    m_playbackPlaylistId.clear();
-    m_currentIndex = -1;
-
-    for (int i = 0; i < m_tracks.count(); ++i) {
-        const Track *main = m_tracks.at(i);
-
-        if (main && main->path == t->path) {
-            m_currentIndex = i;
-            break;
-        }
-    }
-
-    startTrack(*t);
-}
-
-void Library::setCurrent(int index) {
-    playIndex(index);
-}
-
 void Library::playExternalTrack(
     const QString &path,
     const QString &title,

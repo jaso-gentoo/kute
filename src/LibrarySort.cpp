@@ -166,13 +166,6 @@ void Library::setLikedInternal(const QString &path, bool liked) {
     emit currentChanged();
 }
 
-void Library::toggleLike(int index) {
-    if (index < 0 || index >= m_tracks.count()) return;
-    const Track *t = m_tracks.at(index);
-    if (!t) return;
-    setLikedInternal(t->path, !m_likedPaths.contains(t->path));
-}
-
 void Library::toggleLikeByPath(const QString &path) {
     setLikedInternal(path, !m_likedPaths.contains(path));
 }
@@ -246,10 +239,6 @@ void Library::savePlaylistOrderNow() {
     if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(o).toJson(QJsonDocument::Indented));
     }
-}
-
-void Library::savePlaylistOrder() {
-    savePlaylistOrderNow();
 }
 
 bool Library::compareTracks(const Track &a, const Track &b) const {
@@ -527,13 +516,6 @@ void Library::clearFilter() {
         sortAndApply(false);
         emit currentChanged();
     }
-}
-
-void Library::setSearch(const QString &q) {
-    if (m_searchQuery == q) return;
-    m_searchQuery = q;
-    rebuildSearch();
-    emit searchQueryChanged();
 }
 
 void Library::toggleEditMode() {

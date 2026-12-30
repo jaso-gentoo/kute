@@ -173,21 +173,6 @@ QString TrackModel::pathAt(int index) const {
     return m_tracks[index].path;
 }
 
-QString TrackModel::titleAt(int index) const {
-    if (index < 0 || index >= m_tracks.size()) return {};
-    return m_tracks[index].title;
-}
-
-QString TrackModel::artistAt(int index) const {
-    if (index < 0 || index >= m_tracks.size()) return {};
-    return m_tracks[index].artist;
-}
-
-QString TrackModel::thumbAt(int index) const {
-    if (index < 0 || index >= m_tracks.size()) return {};
-    return m_tracks[index].thumb;
-}
-
 void TrackModel::forceRelayout() {
     beginResetModel();
     endResetModel();

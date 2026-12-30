@@ -305,14 +305,6 @@ void MusicSearchManager::startProcess(
     Operation operation
 ) {
     if (m_process.state() != QProcess::NotRunning) {
-        if (m_operation == Operation::SearchMore &&
-            (operation == Operation::Preview ||
-             operation == Operation::Download)) {
-            m_loadingMore = false;
-            m_resumeLoadingMore = true;
-            setSearching(false);
-        }
-
         m_operation = Operation::None;
         m_process.kill();
         m_process.waitForFinished(1000);
@@ -343,7 +335,6 @@ void MusicSearchManager::startProcess(
         setPreviewing(false);
         setPreviewingUrl({});
         setPreviewingPath({});
-        schedulePendingSearchResume();
         return;
     }
 
@@ -359,13 +350,10 @@ void MusicSearchManager::search(const QString &query) {
     if (term.isEmpty() || m_downloading)
         return;
 
-    m_resumeLoadingMore = false;
-
     if (m_operation == Operation::Preview && !m_previewing)
         stopPreview();
 
     m_searchQuery = term;
-    m_searchOffset = 0;
     m_loadingMore = false;
 
     setHasMoreResults(false);
@@ -691,7 +679,6 @@ void MusicSearchManager::preview(const QString &identifier) {
 
     if (!cachedPath.isEmpty()) {
         emitPreviewReady(cachedPath);
-        schedulePendingSearchResume();
         return;
     }
 
@@ -754,7 +741,6 @@ void MusicSearchManager::stopPreview() {
     setPreviewingPath({});
     setStatus({});
 
-    schedulePendingSearchResume();
 }
 
 void MusicSearchManager::clearPreviewState() {
@@ -838,7 +824,6 @@ void MusicSearchManager::cancelDownload() {
     setDownloadProgress(0);
     setStatus(QStringLiteral("Download cancelled"));
 
-    schedulePendingSearchResume();
 }
 
 void MusicSearchManager::readStandardOutput() {
@@ -914,11 +899,6 @@ void MusicSearchManager::processError(QProcess::ProcessError error) {
     setError(QStringLiteral("Could not start yt-dlp. Check that it is installed."));
     setStatus({});
 
-    if (operation == Operation::Search || operation == Operation::SearchMore) {
-        m_loadingMore = false;
-        setSearching(false);
-    }
-
     if (operation == Operation::Download)
         setDownloading(false);
 
@@ -928,23 +908,6 @@ void MusicSearchManager::processError(QProcess::ProcessError error) {
         setPreviewingPath({});
     }
 
-    schedulePendingSearchResume();
-}
-
-void MusicSearchManager::schedulePendingSearchResume() {
-    if (!m_resumeLoadingMore)
-        return;
-
-    QTimer::singleShot(0, this, [this]() {
-        if (!m_resumeLoadingMore ||
-            m_operation != Operation::None ||
-            m_downloading ||
-            m_searching)
-            return;
-
-        m_resumeLoadingMore = false;
-        loadMoreResults();
-    });
 }
 
 void MusicSearchManager::finishSearch(
@@ -1030,12 +993,10 @@ void MusicSearchManager::finishPreview(const QByteArray &output, int exitCode) {
         setPreviewingUrl({});
         setPreviewingPath({});
 
-        schedulePendingSearchResume();
         return;
     }
 
     emitPreviewReady(path);
-    schedulePendingSearchResume();
 }
 
 void MusicSearchManager::finishDownload(
@@ -1051,7 +1012,6 @@ void MusicSearchManager::finishDownload(
             setError(QStringLiteral("Download failed."));
 
         setStatus({});
-        schedulePendingSearchResume();
         return;
     }
 
@@ -1083,7 +1043,6 @@ void MusicSearchManager::finishDownload(
     if (path.isEmpty()) {
         setError(QStringLiteral("Download finished, but the output file could not be located."));
         setStatus({});
-        schedulePendingSearchResume();
         return;
     }
 
@@ -1091,7 +1050,6 @@ void MusicSearchManager::finishDownload(
     setStatus(QStringLiteral("Download complete"));
     emit downloadFinished(path);
 
-    schedulePendingSearchResume();
 }
 
 void MusicSearchManager::downloadCover(const QString &identifier, const QString &thumbnail,

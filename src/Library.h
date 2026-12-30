@@ -168,7 +168,6 @@ public:
     Q_INVOKABLE void loadFolder(const QString &path);
     Q_INVOKABLE void refreshLibrary();
     Q_INVOKABLE void playIndex(int index);
-    Q_INVOKABLE void playSearchIndex(int index);
     Q_INVOKABLE void playExternalTrack(
         const QString &path,
         const QString &title,
@@ -176,7 +175,6 @@ public:
         const QString &thumbnail,
         qint64 durationMs
     );
-    Q_INVOKABLE void setCurrent(int index);
     Q_INVOKABLE void togglePlayPause();
     Q_INVOKABLE void next();
     Q_INVOKABLE void prev();
@@ -185,14 +183,11 @@ public:
     Q_INVOKABLE void setFilterArtist(const QString &artist);
     Q_INVOKABLE void setFilterAlbum(const QString &album);
     Q_INVOKABLE void clearFilter();
-    Q_INVOKABLE void setSearch(const QString &q);
     Q_INVOKABLE void setFilterText(const QString &t);
     Q_INVOKABLE void cycleRepeat();
     Q_INVOKABLE void toggleEditMode();
     Q_INVOKABLE void moveTrack(int from, int to);
     Q_INVOKABLE void forceLayout() { m_tracks.forceRelayout(); }
-    Q_INVOKABLE void forceRelayoutPlaylists() { m_playlistModel.forceRelayout(); }
-    Q_INVOKABLE void savePlaylistOrder();
     Q_INVOKABLE bool deleteCurrentTrackFile();
     Q_INVOKABLE bool saveMetadata(int index,
                                   const QString &title,
@@ -220,7 +215,6 @@ public:
     Q_INVOKABLE bool isPathLiked(const QString &path) const;
     Q_INVOKABLE void toggleLikeByPath(const QString &path);
     Q_INVOKABLE bool isCurrentLiked() const;
-    Q_INVOKABLE void toggleLike(int index);
     Q_INVOKABLE void toggleCurrentLike();
     Q_INVOKABLE void requestCloseSearch() { emit searchShouldClose(); }
     Q_INVOKABLE QString toFileUrl(const QString &localPath) const;

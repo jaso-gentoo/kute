@@ -78,11 +78,6 @@ void PlaylistModel::refreshCover(int index) {
     emit dataChanged(idx, idx, { CoverRole });
 }
 
-QString PlaylistModel::playlistIdAt(int index) const {
-    if (index < 0 || index >= m_playlists.size()) return QString();
-    return m_playlists[index].id;
-}
-
 void PlaylistModel::forceRelayout() {
     beginResetModel();
     endResetModel();
