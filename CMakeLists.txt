@@ -108,6 +108,7 @@ qt_add_qml_module(kute
         qml/PlaylistDetail.qml
         qml/PlaylistItem.qml
         qml/PlaylistTrackItem.qml
+        qml/FullscreenPlayer.qml
 )
 
 qt_add_resources(kute "fonts"

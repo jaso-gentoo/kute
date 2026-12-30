@@ -532,6 +532,7 @@ ApplicationWindow {
                             easing.type: Easing.OutCubic
                         }
                     }
+                    onRequestFullscreen: fullscreenPlayer.show()
                 }
             }
         }
@@ -782,6 +783,12 @@ ApplicationWindow {
         onLikeClicked: window.toggleCurrentLike()
     }
 
+    FullscreenPlayer {
+        id: fullscreenPlayer
+        anchors.fill: parent
+        z: 20000
+    }
+
     Connections {
         target: window
 
@@ -794,9 +801,10 @@ ApplicationWindow {
     Shortcut {
         sequence: "Escape"
         enabled: !window.anyModalOpen
-              && (library.filterArtist.length > 0
-                  || library.filterAlbum.length > 0
-                  || library.activePlaylistId !== "")
+            && !fullscreenPlayer.opened
+            && (library.filterArtist.length > 0
+                || library.filterAlbum.length > 0
+                || library.activePlaylistId !== "")
 
         onActivated: {
             if (library.activePlaylistId !== "") {
@@ -828,6 +836,18 @@ ApplicationWindow {
     Shortcut {
         sequence: "Ctrl+R"
         onActivated: library.refreshLibrary()
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Left"
+        enabled: !window.anyModalOpen
+        onActivated: library.volume = Math.max(0, library.volume - 3)
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Right"
+        enabled: !window.anyModalOpen
+        onActivated: library.volume = Math.min(100, library.volume + 3)
     }
 
     ModalOverlay {

@@ -8,6 +8,8 @@ import QtQuick.Layouts
 FocusScope {
     id: tab
 
+    readonly property bool trimDialogOpen: trimDialog.isOpen
+
     property bool isActive: false
     visible: opacity > 0.01
     opacity: isActive ? 1 : 0
@@ -224,7 +226,7 @@ FocusScope {
         color: Qt.rgba(0, 0, 0, 0.5)
         visible: opacity > 0.01
         opacity: tab.deleteConfirmOpen ? 1 : 0
-        z: 20000
+        z: 30000
 
         Behavior on opacity {
             NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
@@ -257,7 +259,7 @@ FocusScope {
         color: theme.surface
         border.color: Qt.rgba(theme.outline.r, theme.outline.g, theme.outline.b, 0.20)
         border.width: 1
-        z: 20001
+        z: 30001
         visible: opacity > 0.01
         enabled: tab.deleteConfirmOpen
         opacity: tab.deleteConfirmOpen ? 1 : 0
@@ -421,7 +423,7 @@ FocusScope {
 
         parent: tab.Window.window ? tab.Window.window.contentItem : tab
         anchors.fill: parent
-        z: 20002
+        z: 30002
         visible: tab.cropDialogOpen || opacity > 0.01
         opacity: tab.cropDialogOpen ? 1 : 0
         enabled: tab.cropDialogOpen
@@ -764,6 +766,53 @@ FocusScope {
         }
     }
 
+    function handleTrimKey(key, modifiers) {
+        if (!trimDialog.isOpen)
+            return false
+
+        if (modifiers & Qt.ControlModifier) {
+            if (key === Qt.Key_Left) {
+                library.volume = Math.max(0, library.volume - 3)
+                return true
+            }
+
+            if (key === Qt.Key_Right) {
+                library.volume = Math.min(100, library.volume + 3)
+                return true
+            }
+
+            if (key === Qt.Key_S) {
+                trimDialog.save()
+                return true
+            }
+        }
+
+        if (key === Qt.Key_Escape) {
+            trimDialog.close()
+            return true
+        }
+
+        if (key === Qt.Key_Space) {
+            trimDialog.togglePlay()
+            return true
+        }
+
+        if (key === Qt.Key_Left) {
+            trimDialog.seek(trimDialog.cursorMs - 3000)
+            return true
+        }
+
+        if (key === Qt.Key_Right) {
+            trimDialog.seek(trimDialog.cursorMs + 3000)
+            return true
+        }
+
+        if (key === Qt.Key_Up || key === Qt.Key_Down)
+            return true
+
+        return false
+    }
+
     function computeStatusText() {
         if (tab.statusText.length > 0)
             return tab.statusText
@@ -947,6 +996,8 @@ FocusScope {
         id: trimDialog
         parent: tab.Window.window ? tab.Window.window.contentItem : tab
         anchors.fill: parent
+        returnFocusItem: tab
+        z: 30003
     }
 
     FileDialog {
@@ -1709,22 +1760,28 @@ FocusScope {
                 Rectangle {
                     id: deleteTrackBtn
 
-                    Layout.preferredWidth: tab.subTab === 0 ? 112 : 0
+                    Layout.preferredWidth: tab.subTab === 0 ? deleteTrackText.implicitWidth + 28 : 0
                     Layout.preferredHeight: 32
                     Layout.alignment: Qt.AlignVCenter
-                    radius: 9
+                    radius: 10
                     clip: true
 
                     Behavior on Layout.preferredWidth {
-                        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                        NumberAnimation {
+                            duration: 240
+                            easing.type: Easing.OutCubic
+                        }
                     }
-                    Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                    Behavior on opacity {
+                        NumberAnimation { duration: 200 }
+                    }
 
                     readonly property bool btnActive: library.hasCurrent
 
-                    color: deleteTrackHov.containsMouse && btnActive
-                        ? Qt.rgba(0.75, 0.22, 0.17, 0.85)
-                        : Qt.rgba(0.75, 0.22, 0.17, 0.13)
+                    color: deleteTrackHov.containsMouse
+                        ? Qt.rgba(0.75, 0.22, 0.17, 0.17)
+                        : Qt.rgba(0.75, 0.22, 0.17, 0.07)
 
                     opacity: tab.subTab !== 0 ? 0 : (btnActive ? 1 : 0.45)
 
@@ -1732,24 +1789,13 @@ FocusScope {
                         ColorAnimation { duration: 180 }
                     }
 
-                    Row {
+                    Text {
+                        id: deleteTrackText
                         anchors.centerIn: parent
-                        spacing: 7
-
-                        Icon {
-                            anchors.verticalCenter: parent.verticalCenter
-                            glyph: "\ue872"
-                            iconSize: 15
-                            iconColor: theme.onBackground
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "Delete file"
-                            color: theme.onBackground
-                            font.pixelSize: 11
-                            font.weight: Font.Medium
-                        }
+                        text: "Delete"
+                        color: theme.onBackground
+                        font.pixelSize: 12
+                        font.weight: Font.Medium
                     }
 
                     MouseArea {
@@ -1757,7 +1803,9 @@ FocusScope {
 
                         anchors.fill: parent
                         hoverEnabled: true
-                        cursorShape: deleteTrackBtn.btnActive ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        cursorShape: deleteTrackBtn.btnActive
+                            ? Qt.PointingHandCursor
+                            : Qt.ArrowCursor
                         enabled: deleteTrackBtn.btnActive
                         onClicked: tab.deleteConfirmOpen = true
                     }

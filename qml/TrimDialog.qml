@@ -15,10 +15,44 @@ Item {
     property real startMs: 0
     property real endMs: 0
     property real cursorMs: 0
-    readonly property int bars: 90
+    property Item returnFocusItem: null
+
+    focus: isOpen
+
+    onIsOpenChanged: {
+        if (isOpen)
+            Qt.callLater(function() {
+                if (trimRoot.isOpen)
+                    trimRoot.forceActiveFocus()
+            })
+    }
+
+    Keys.priority: Keys.BeforeItem
+
+    Keys.onPressed: (event) => {
+        if (!trimRoot.isOpen)
+            return
+
+        if (event.key === Qt.Key_Space) {
+            trimRoot.togglePlay()
+            event.accepted = true
+        } else if (event.key === Qt.Key_Left) {
+            trimRoot.seek(trimRoot.cursorMs - 100)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Right) {
+            trimRoot.seek(trimRoot.cursorMs + 100)
+            event.accepted = true
+        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
+            event.accepted = true
+        }
+    }
+
+    readonly property int bars: 240
     readonly property real minSelection: 500
-    readonly property bool ready: !loading && length > 0
-    readonly property bool canSave: ready && !busy && endMs - startMs >= minSelection
+    readonly property bool ready: !loading && length > 0 && player.seekable
+    readonly property bool canSave: ready
+        && !busy
+        && endMs - startMs >= minSelection
         && (startMs > 0 || endMs < length)
 
     z: 20002
@@ -26,9 +60,20 @@ Item {
     opacity: isOpen ? 1 : 0
     enabled: isOpen
 
-    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on opacity {
+        NumberAnimation {
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
+    }
 
     function show(filePath) {
+        if (library.isPlaying)
+            library.togglePlayPause()
+
+        player.stop()
+        player.source = ""
+
         path = filePath
         message = ""
         busy = false
@@ -38,20 +83,24 @@ Item {
         startMs = 0
         endMs = 0
         cursorMs = 0
-        if (library.isPlaying)
-            library.togglePlayPause()
+
         player.source = library.toFileUrl(filePath)
         library.loadWaveform(filePath, bars)
         isOpen = true
-        Qt.callLater(function() { keys.forceActiveFocus() })
     }
 
     function close() {
         if (busy)
             return
+
         isOpen = false
         player.stop()
         player.source = ""
+
+        Qt.callLater(function() {
+            if (trimRoot.returnFocusItem)
+                trimRoot.returnFocusItem.forceActiveFocus()
+        })
     }
 
     function format(ms) {
@@ -68,49 +117,137 @@ Item {
 
     function setEnd(ms) {
         endMs = Math.min(length, Math.max(ms, startMs + minSelection))
+
         if (!player.playing)
             seek(Math.max(startMs, endMs - 2000))
     }
 
     function seek(ms) {
-        cursorMs = ms
-        player.position = ms
+        if (!player.seekable || busy)
+            return
+
+        player.position = Math.max(startMs, Math.min(endMs, ms))
     }
 
     function togglePlay() {
         if (!ready || busy)
             return
+
         if (player.playing) {
             player.pause()
             return
         }
+
         if (cursorMs < startMs || cursorMs >= endMs - 100)
             cursorMs = startMs
+
         player.position = cursorMs
         player.play()
+    }
+
+    function changeVolume(delta) {
+        library.volume = Math.max(0, Math.min(100, library.volume + delta))
     }
 
     function save() {
         if (!canSave)
             return
+
         message = ""
         busy = true
         player.stop()
-        library.trimTrack(path, Math.round(startMs), Math.round(endMs))
+        player.source = ""
+
+        library.trimTrack(
+            path,
+            Math.round(startMs),
+            Math.round(endMs)
+        )
+    }
+
+    Shortcut {
+        sequence: "Space"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: trimRoot.togglePlay()
+    }
+
+    Shortcut {
+        sequence: "Left"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: {
+            if (!trimRoot.busy)
+                trimRoot.seek(trimRoot.cursorMs - 3000)
+        }
+    }
+
+    Shortcut {
+        sequence: "Right"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: {
+            if (!trimRoot.busy)
+                trimRoot.seek(trimRoot.cursorMs + 3000)
+        }
+    }
+
+    Shortcut {
+        sequence: "Up"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: {}
+    }
+
+    Shortcut {
+        sequence: "Down"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: {}
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Left"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: trimRoot.changeVolume(-3)
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Right"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: trimRoot.changeVolume(3)
+    }
+
+    Shortcut {
+        sequence: "Ctrl+S"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen && trimRoot.canSave
+        onActivated: trimRoot.save()
+    }
+
+    Shortcut {
+        sequence: "Escape"
+        context: Qt.ApplicationShortcut
+        enabled: trimRoot.isOpen
+        onActivated: trimRoot.close()
+    }
+
+    AudioOutput {
+        id: trimOutput
+        volume: library.volume / 100.0
     }
 
     MediaPlayer {
         id: player
-        audioOutput: AudioOutput {}
+        audioOutput: trimOutput
 
         onPositionChanged: {
-            if (!playing)
-                return
             trimRoot.cursorMs = position
-            if (position >= trimRoot.endMs) {
-                position = trimRoot.startMs
-                trimRoot.cursorMs = trimRoot.startMs
-            }
+
+            if (playing && position >= trimRoot.endMs)
+                player.position = trimRoot.startMs
         }
     }
 
@@ -120,11 +257,14 @@ Item {
         function onWaveformReady(filePath, result, durationMs) {
             if (!trimRoot.isOpen || filePath !== trimRoot.path)
                 return
+
             trimRoot.loading = false
+
             if (durationMs <= 0) {
                 trimRoot.message = "Could not read this file"
                 return
             }
+
             trimRoot.peaks = result
             trimRoot.length = durationMs
             trimRoot.endMs = durationMs
@@ -133,11 +273,15 @@ Item {
         function onTrimFinished(ok, error) {
             if (!trimRoot.busy)
                 return
+
             trimRoot.busy = false
-            if (ok)
+
+            if (ok) {
                 trimRoot.close()
-            else
+            } else {
                 trimRoot.message = error
+                player.source = library.toFileUrl(trimRoot.path)
+            }
         }
     }
 
@@ -152,16 +296,29 @@ Item {
         implicitHeight: 32
         radius: 9
         opacity: enabled ? 1 : 0.45
+
         color: accent
             ? theme.primary
             : pillArea.containsMouse
                 ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.22)
                 : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.06)
+
         scale: pillArea.pressed ? 0.94 : (pillArea.containsMouse ? 1.04 : 1)
 
-        Behavior on color { ColorAnimation { duration: 180 } }
-        Behavior on opacity { NumberAnimation { duration: 180 } }
-        Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+        Behavior on color {
+            ColorAnimation { duration: 180 }
+        }
+
+        Behavior on opacity {
+            NumberAnimation { duration: 180 }
+        }
+
+        Behavior on scale {
+            NumberAnimation {
+                duration: 180
+                easing.type: Easing.OutBack
+            }
+        }
 
         Text {
             id: pillText
@@ -176,7 +333,7 @@ Item {
             id: pillArea
             anchors.fill: parent
             hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
+            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
             onClicked: pill.clicked()
         }
     }
@@ -189,7 +346,9 @@ Item {
 
         width: 18
         height: wave.height
-        x: trimRoot.length > 0 ? ms / trimRoot.length * wave.width - width / 2 : -width / 2
+        x: trimRoot.length > 0
+            ? ms / trimRoot.length * wave.width - width / 2
+            : -width / 2
         z: 5
 
         Rectangle {
@@ -206,8 +365,19 @@ Item {
             radius: width / 2
             color: theme.primary
 
-            Behavior on width { NumberAnimation { duration: 140; easing.type: Easing.OutBack } }
-            Behavior on height { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+            Behavior on width {
+                NumberAnimation {
+                    duration: 140
+                    easing.type: Easing.OutBack
+                }
+            }
+
+            Behavior on height {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutBack
+                }
+            }
         }
 
         Rectangle {
@@ -221,8 +391,16 @@ Item {
             opacity: handleArea.pressed ? 1 : 0
             scale: handleArea.pressed ? 1 : 0.6
 
-            Behavior on opacity { NumberAnimation { duration: 140 } }
-            Behavior on scale { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
+            Behavior on opacity {
+                NumberAnimation { duration: 140 }
+            }
+
+            Behavior on scale {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutBack
+                }
+            }
 
             Text {
                 id: bubble
@@ -240,9 +418,11 @@ Item {
             hoverEnabled: true
             preventStealing: true
             cursorShape: Qt.SizeHorCursor
+
             onPositionChanged: (mouse) => {
                 if (!pressed || trimRoot.length <= 0)
                     return
+
                 const point = mapToItem(wave, mouse.x, mouse.y)
                 handle.moved(point.x / wave.width * trimRoot.length)
             }
@@ -255,8 +435,8 @@ Item {
         property string title: ""
         property real ms: 0
         signal step(real delta)
-        Layout.fillWidth: false
 
+        Layout.fillWidth: false
         spacing: 4
 
         Text {
@@ -269,7 +449,12 @@ Item {
         RowLayout {
             spacing: 6
 
-            Pill { label: "−"; implicitWidth: 28; implicitHeight: 28; onClicked: stepper.step(-100) }
+            Pill {
+                label: "−"
+                implicitWidth: 28
+                implicitHeight: 28
+                onClicked: stepper.step(-100)
+            }
 
             Text {
                 Layout.preferredWidth: 52
@@ -280,7 +465,12 @@ Item {
                 font.family: "monospace"
             }
 
-            Pill { label: "+"; implicitWidth: 28; implicitHeight: 28; onClicked: stepper.step(100) }
+            Pill {
+                label: "+"
+                implicitWidth: 28
+                implicitHeight: 28
+                onClicked: stepper.step(100)
+            }
         }
     }
 
@@ -298,29 +488,6 @@ Item {
         onWheel: (wheel) => wheel.accepted = true
     }
 
-    Item {
-        id: keys
-        focus: trimRoot.isOpen
-
-        Keys.onShortcutOverride: (event) => {
-            if (event.key === Qt.Key_Escape || event.key === Qt.Key_Space
-                    || (event.key === Qt.Key_S && (event.modifiers & Qt.ControlModifier)))
-                event.accepted = true
-        }
-
-        Keys.onPressed: (event) => {
-            if (event.key === Qt.Key_Escape)
-                trimRoot.close()
-            else if (event.key === Qt.Key_Space)
-                trimRoot.togglePlay()
-            else if (event.key === Qt.Key_S && (event.modifiers & Qt.ControlModifier))
-                trimRoot.save()
-            else
-                return
-            event.accepted = true
-        }
-    }
-
     Rectangle {
         anchors.centerIn: parent
         width: Math.min(440, parent.width - 24)
@@ -331,12 +498,16 @@ Item {
         scale: trimRoot.isOpen ? 1 : 0.94
 
         Behavior on scale {
-            NumberAnimation { duration: 240; easing.type: Easing.OutBack; easing.overshoot: 1.35 }
+            NumberAnimation {
+                duration: 240
+                easing.type: Easing.OutBack
+                easing.overshoot: 1.35
+            }
         }
 
         MouseArea {
             anchors.fill: parent
-            onClicked: keys.forceActiveFocus()
+            onClicked: {}
         }
 
         ColumnLayout {
@@ -356,19 +527,26 @@ Item {
 
             Item {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 110
-                Layout.topMargin: 16
+                Layout.preferredHeight: 82
+                Layout.topMargin: 8
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8
 
                 Item {
                     id: wave
                     anchors.fill: parent
+                    anchors.topMargin: 3
+                    anchors.bottomMargin: 3
 
                     Rectangle {
-                        x: trimRoot.length > 0 ? trimRoot.startMs / trimRoot.length * wave.width : 0
+                        x: trimRoot.length > 0
+                            ? trimRoot.startMs / trimRoot.length * wave.width
+                            : 0
+
                         width: trimRoot.length > 0
-                            ? (trimRoot.endMs - trimRoot.startMs) / trimRoot.length * wave.width : 0
+                            ? (trimRoot.endMs - trimRoot.startMs) / trimRoot.length * wave.width
+                            : 0
+
                         height: parent.height
                         radius: 6
                         color: Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.12)
@@ -378,13 +556,26 @@ Item {
                         anchors.fill: parent
                         preventStealing: true
                         cursorShape: Qt.PointingHandCursor
+
                         function jump(x) {
-                            if (trimRoot.ready)
-                                trimRoot.seek(Math.max(trimRoot.startMs,
-                                    Math.min(trimRoot.endMs, x / wave.width * trimRoot.length)))
+                            if (trimRoot.ready) {
+                                trimRoot.seek(
+                                    Math.max(
+                                        trimRoot.startMs,
+                                        Math.min(
+                                            trimRoot.endMs,
+                                            x / wave.width * trimRoot.length
+                                        )
+                                    )
+                                )
+                            }
                         }
+
                         onPressed: (mouse) => jump(mouse.x)
-                        onPositionChanged: (mouse) => { if (pressed) jump(mouse.x) }
+                        onPositionChanged: (mouse) => {
+                            if (pressed)
+                                jump(mouse.x)
+                        }
                     }
 
                     Repeater {
@@ -393,18 +584,33 @@ Item {
                         Rectangle {
                             id: bar
                             required property int index
-                            readonly property real at: (index + 0.5) / trimRoot.bars * trimRoot.length
-                            readonly property bool selected: at >= trimRoot.startMs && at <= trimRoot.endMs
-                            readonly property bool played: selected && at <= trimRoot.cursorMs
+
+                            readonly property real at:
+                                (index + 0.5) / trimRoot.bars * trimRoot.length
+
+                            readonly property bool selected:
+                                at >= trimRoot.startMs && at <= trimRoot.endMs
+
+                            readonly property bool played:
+                                selected && at <= trimRoot.cursorMs
+
                             property real pulse: 0.12
 
                             x: index * wave.width / trimRoot.bars
-                            width: Math.max(1, wave.width / trimRoot.bars - 2)
+                            width: Math.max(1, wave.width / trimRoot.bars - 1)
                             anchors.verticalCenter: parent.verticalCenter
-                            height: Math.max(3, wave.height * 0.92 * (trimRoot.loading
-                                ? pulse
-                                : ((trimRoot.peaks && trimRoot.peaks[index]) || 0)))
+
+                            height: Math.max(
+                                2,
+                                wave.height * 0.88 * (
+                                    trimRoot.loading
+                                        ? pulse
+                                        : ((trimRoot.peaks && trimRoot.peaks[index]) || 0)
+                                )
+                            )
+
                             radius: width / 2
+
                             color: !selected
                                 ? Qt.rgba(theme.outline.r, theme.outline.g, theme.outline.b, 0.30)
                                 : played
@@ -413,27 +619,50 @@ Item {
 
                             Behavior on height {
                                 enabled: !trimRoot.loading
+
                                 NumberAnimation {
-                                    duration: 260 + bar.index * 4
-                                    easing.type: Easing.OutBack
+                                    duration: 180
+                                    easing.type: Easing.OutCubic
                                 }
                             }
-                            Behavior on color { ColorAnimation { duration: 140 } }
+
+                            Behavior on color {
+                                ColorAnimation { duration: 140 }
+                            }
 
                             SequentialAnimation on pulse {
                                 running: trimRoot.loading && trimRoot.isOpen
                                 loops: Animation.Infinite
-                                PauseAnimation { duration: bar.index * 9 }
-                                NumberAnimation { to: 0.55; duration: 300; easing.type: Easing.InOutSine }
-                                NumberAnimation { to: 0.12; duration: 300; easing.type: Easing.InOutSine }
-                                PauseAnimation { duration: (trimRoot.bars - bar.index) * 9 }
+
+                                PauseAnimation {
+                                    duration: bar.index * 5
+                                }
+
+                                NumberAnimation {
+                                    to: 0.55
+                                    duration: 300
+                                    easing.type: Easing.InOutSine
+                                }
+
+                                NumberAnimation {
+                                    to: 0.12
+                                    duration: 300
+                                    easing.type: Easing.InOutSine
+                                }
+
+                                PauseAnimation {
+                                    duration: (trimRoot.bars - bar.index) * 5
+                                }
                             }
                         }
                     }
 
                     Rectangle {
                         visible: trimRoot.ready
-                        x: trimRoot.length > 0 ? trimRoot.cursorMs / trimRoot.length * wave.width - 1 : 0
+                        x: trimRoot.length > 0
+                            ? trimRoot.cursorMs / trimRoot.length * wave.width - 1
+                            : 0
+
                         width: 2
                         height: parent.height
                         color: theme.onBackground
@@ -464,7 +693,9 @@ Item {
                     onStep: (delta) => trimRoot.setStart(trimRoot.startMs + delta)
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 ColumnLayout {
                     Layout.fillWidth: false
@@ -488,7 +719,9 @@ Item {
                     }
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 Stepper {
                     title: "End"
@@ -503,8 +736,11 @@ Item {
                 wrapMode: Text.Wrap
                 maximumLineCount: 4
                 elide: Text.ElideRight
-                text: trimRoot.message.length > 0 ? trimRoot.message
-                    : "Drag the handles · Space to play · Saves a copy"
+
+                text: trimRoot.message.length > 0
+                    ? trimRoot.message
+                    : "Drag the handles · ←/→ 0.1s · Space to play"
+
                 color: theme.outline
                 font.pixelSize: 11
             }
@@ -513,13 +749,129 @@ Item {
                 Layout.fillWidth: true
                 spacing: 8
 
-                Pill {
-                    label: player.playing ? "Pause" : "Play"
-                    enabled: trimRoot.ready && !trimRoot.busy
-                    onClicked: trimRoot.togglePlay()
+                Rectangle {
+                    Layout.preferredWidth: 44
+                    Layout.preferredHeight: 44
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 14
+                    color: theme.primary
+                    opacity: trimRoot.ready && !trimRoot.busy ? 1 : 0.45
+
+                    scale: playArea.pressed
+                        ? 0.9
+                        : (playArea.containsMouse ? 1.04 : 1)
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 220
+                            easing.type: Easing.OutBack
+                            easing.overshoot: 3
+                        }
+                    }
+
+                    Icon {
+                        anchors.centerIn: parent
+                        glyph: player.playing ? "" : ""
+                        iconSize: 22
+                        iconColor: theme.background
+                    }
+
+                    MouseArea {
+                        id: playArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        enabled: trimRoot.ready && !trimRoot.busy
+                        cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        onClicked: trimRoot.togglePlay()
+                    }
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    id: volumeControl
+                    Layout.preferredWidth: 128
+                    Layout.preferredHeight: 36
+                    Layout.alignment: Qt.AlignVCenter
+
+                    RowLayout {
+                        anchors.fill: parent
+                        spacing: 6
+
+                        Icon {
+                            glyph: library.volume === 0 ? "" : ""
+                            iconSize: 16
+                            iconColor: theme.outline
+                        }
+
+                        Item {
+                            id: volumeTrack
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 22
+
+                            Rectangle {
+                                anchors.left: parent.left
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: 4
+                                radius: 2
+                                color: theme.background
+
+                                Rectangle {
+                                    width: parent.width * library.volume / 100
+                                    height: parent.height
+                                    radius: parent.radius
+                                    color: theme.primary
+                                }
+                            }
+
+                            Rectangle {
+                                width: 9
+                                height: 9
+                                radius: 5
+                                color: theme.primary
+                                x: Math.max(
+                                    0,
+                                    Math.min(
+                                        parent.width - width,
+                                        parent.width * library.volume / 100 - width / 2
+                                    )
+                                )
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+
+                                function updateVolume(x) {
+                                    library.volume = Math.max(
+                                        0,
+                                        Math.min(100, Math.round(x / width * 100))
+                                    )
+                                }
+
+                                onPressed: (mouse) => updateVolume(mouse.x)
+
+                                onPositionChanged: (mouse) => {
+                                    if (pressed)
+                                        updateVolume(mouse.x)
+                                }
+                            }
+                        }
+
+                        Text {
+                            Layout.preferredWidth: 23
+                            horizontalAlignment: Text.AlignRight
+                            text: library.volume
+                            color: theme.outline
+                            font.pixelSize: 10
+                            font.family: "monospace"
+                        }
+                    }
+                }
+
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 Pill {
                     label: "Cancel"
@@ -528,7 +880,7 @@ Item {
                 }
 
                 Pill {
-                    label: trimRoot.busy ? "Saving..." : "Save copy"
+                    label: trimRoot.busy ? "Saving..." : "Save"
                     accent: true
                     enabled: trimRoot.canSave
                     onClicked: trimRoot.save()

@@ -12,6 +12,7 @@ Rectangle {
     clip: true
 
     signal requestHide
+    signal requestFullscreen
 
     readonly property int coverSize: 165
     readonly property real dpr: Screen.devicePixelRatio > 0
@@ -843,9 +844,7 @@ Rectangle {
                 id: coverMouse
                 anchors.fill: parent
                 hoverEnabled: true
-                cursorShape: panel.isOnCover(mouseX, mouseY)
-                    ? Qt.ArrowCursor
-                    : Qt.PointingHandCursor
+                cursorShape: Qt.PointingHandCursor
 
                 onPressed: (mouse) => {
                     if (!panel.isOnCover(mouse.x, mouse.y)) {
@@ -866,6 +865,11 @@ Rectangle {
 
                 onReleased: {
                     panel.seeking = false
+                }
+
+                onClicked: (mouse) => {
+                    if (panel.isOnCover(mouse.x, mouse.y))
+                        panel.requestFullscreen()
                 }
             }
         }
