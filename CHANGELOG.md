@@ -1,3 +1,13 @@
+## v1.6-rc3 — 2026-12-30
+
+### Added
+- Clear cache button in **Settings**
+- Youtube Music / Youtube / Both searching buttons in **Settings**
+
+### Fixed
+- An issue where the scrollbar would start behaving incorrectly after loading a track/video from **Discover**
+- Textfields focus now drops correctly when you clicking on free space to do it
+
 ## v1.6-rc2 — 2026-12-29
 
 ### Changed
