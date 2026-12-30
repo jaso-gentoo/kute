@@ -3,6 +3,7 @@
 ### Added
 - Clear cache button in **Settings**
 - Youtube Music / Youtube / Both searching buttons in **Settings**
+- **Qt.application.version** in **Sidebar**
 
 ### Fixed
 - An issue where the scrollbar would start behaving incorrectly after loading a track/video from **Discover**
