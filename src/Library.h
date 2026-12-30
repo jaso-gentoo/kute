@@ -175,6 +175,8 @@ public:
         const QString &thumbnail,
         qint64 durationMs
     );
+    Q_INVOKABLE void loadWaveform(const QString &path, int bars);
+    Q_INVOKABLE void trimTrack(const QString &path, qint64 startMs, qint64 endMs);
     Q_INVOKABLE void togglePlayPause();
     Q_INVOKABLE void next();
     Q_INVOKABLE void prev();
@@ -227,6 +229,8 @@ public:
     QMediaPlayer* player() const { return m_player; }
 
 signals:
+    void waveformReady(const QString &path, const QVariantList &peaks, qint64 durationMs);
+    void trimFinished(bool ok, const QString &message);
     void folderChanged();
     void trackCountChanged();
     void currentChanged();

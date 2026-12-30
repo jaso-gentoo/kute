@@ -328,9 +328,16 @@ void DiscordRPC::setActivity(const QString &details,
         ? details
         : details + QStringLiteral(" - ") + artist;
 
+    QString info = QCoreApplication::applicationVersion();
+    if (!os.isEmpty())
+        info += QStringLiteral(" \u00B7 ") + os;
+
+    QJsonObject assets;
+    assets["large_text"] = info.left(128);
+
     QJsonObject activity;
     if (line.size() >= 2) activity["details"] = line.left(128);
-    if (os.size() >= 2) activity["state"] = os.left(128);
+    if (info.size() >= 2) activity["state"] = info.left(128);
     activity["type"] = 2;
     activity["status_display_type"] = 2;
 

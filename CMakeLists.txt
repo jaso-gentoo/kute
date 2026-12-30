@@ -56,6 +56,7 @@ set(SOURCES
     src/PlaylistModel.cpp
     src/PlaylistFilterModel.cpp
     src/Library.cpp
+    src/LibraryTrim.cpp
     src/LibraryPlayback.cpp
     src/LibraryFiles.cpp
     src/LibrarySort.cpp
@@ -91,6 +92,7 @@ qt_add_qml_module(kute
         qml/Albums.qml
         qml/Browse.qml
         qml/Discover.qml
+        qml/TrimDialog.qml
         qml/SettingsView.qml
         qml/SearchView.qml
         qml/MetadataView.qml

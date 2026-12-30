@@ -751,6 +751,7 @@ FocusScope {
             refresh()
         } else {
             deleteConfirmOpen = false
+            trimDialog.close()
             closeCrop()
             discardNewCover()
 
@@ -854,6 +855,11 @@ FocusScope {
     }
 
     function performSave() {
+        if (trimDialog.isOpen) {
+            trimDialog.save()
+            return
+        }
+
         if (cropDialogOpen) {
             if (!cropProcessing)
                 applyCrop()
@@ -935,6 +941,12 @@ FocusScope {
             if (tab.isActive && !tab.savingInProgress)
                 tab.refresh()
         }
+    }
+
+    TrimDialog {
+        id: trimDialog
+        parent: tab.Window.window ? tab.Window.window.contentItem : tab
+        anchors.fill: parent
     }
 
     FileDialog {
@@ -1271,7 +1283,7 @@ FocusScope {
                         }
 
                         Rectangle {
-                            id: deleteTrackBtn
+                            id: trimTrackBtn
 
                             Layout.preferredWidth: 140
                             Layout.preferredHeight: 32
@@ -1280,14 +1292,15 @@ FocusScope {
 
                             readonly property bool btnActive: library.hasCurrent
 
-                            color: deleteTrackHov.containsMouse && btnActive
-                                ? Qt.rgba(0.75, 0.22, 0.17, 0.85)
-                                : Qt.rgba(0.75, 0.22, 0.17, 0.13)
-
+                            color: trimTrackHov.containsMouse && btnActive
+                                ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.22)
+                                : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.06)
                             opacity: btnActive ? 1 : 0.45
+                            scale: trimTrackHov.pressed ? 0.95 : (trimTrackHov.containsMouse ? 1.03 : 1)
 
-                            Behavior on color {
-                                ColorAnimation { duration: 180 }
+                            Behavior on color { ColorAnimation { duration: 180 } }
+                            Behavior on scale {
+                                NumberAnimation { duration: 180; easing.type: Easing.OutBack }
                             }
 
                             Row {
@@ -1296,14 +1309,19 @@ FocusScope {
 
                                 Icon {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    glyph: "\ue872"
+                                    glyph: "\ue14e"
                                     iconSize: 15
                                     iconColor: theme.onBackground
+                                    rotation: trimTrackHov.containsMouse ? -20 : 0
+
+                                    Behavior on rotation {
+                                        NumberAnimation { duration: 220; easing.type: Easing.OutBack }
+                                    }
                                 }
 
                                 Text {
                                     anchors.verticalCenter: parent.verticalCenter
-                                    text: "Delete file"
+                                    text: "Trim track"
                                     color: theme.onBackground
                                     font.pixelSize: 11
                                     font.weight: Font.Medium
@@ -1311,13 +1329,13 @@ FocusScope {
                             }
 
                             MouseArea {
-                                id: deleteTrackHov
+                                id: trimTrackHov
 
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                cursorShape: deleteTrackBtn.btnActive ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                enabled: deleteTrackBtn.btnActive
-                                onClicked: tab.deleteConfirmOpen = true
+                                cursorShape: trimTrackBtn.btnActive ? Qt.PointingHandCursor : Qt.ArrowCursor
+                                enabled: trimTrackBtn.btnActive
+                                onClicked: trimDialog.show(library.currentFilePath)
                             }
                         }
                     }
@@ -1687,6 +1705,63 @@ FocusScope {
                 anchors.leftMargin: 24
                 anchors.rightMargin: 24
                 spacing: 8
+
+                Rectangle {
+                    id: deleteTrackBtn
+
+                    Layout.preferredWidth: tab.subTab === 0 ? 112 : 0
+                    Layout.preferredHeight: 32
+                    Layout.alignment: Qt.AlignVCenter
+                    radius: 9
+                    clip: true
+
+                    Behavior on Layout.preferredWidth {
+                        NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+                    }
+                    Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                    readonly property bool btnActive: library.hasCurrent
+
+                    color: deleteTrackHov.containsMouse && btnActive
+                        ? Qt.rgba(0.75, 0.22, 0.17, 0.85)
+                        : Qt.rgba(0.75, 0.22, 0.17, 0.13)
+
+                    opacity: tab.subTab !== 0 ? 0 : (btnActive ? 1 : 0.45)
+
+                    Behavior on color {
+                        ColorAnimation { duration: 180 }
+                    }
+
+                    Row {
+                        anchors.centerIn: parent
+                        spacing: 7
+
+                        Icon {
+                            anchors.verticalCenter: parent.verticalCenter
+                            glyph: "\ue872"
+                            iconSize: 15
+                            iconColor: theme.onBackground
+                        }
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Delete file"
+                            color: theme.onBackground
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
+                    }
+
+                    MouseArea {
+                        id: deleteTrackHov
+
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: deleteTrackBtn.btnActive ? Qt.PointingHandCursor : Qt.ArrowCursor
+                        enabled: deleteTrackBtn.btnActive
+                        onClicked: tab.deleteConfirmOpen = true
+                    }
+                }
 
                 Rectangle {
                     id: dlFooterBtn
