@@ -61,9 +61,16 @@ class MusicSearchManager : public QObject {
     Q_PROPERTY(QString error READ error NOTIFY errorChanged)
     Q_PROPERTY(QString status READ status NOTIFY statusChanged)
     Q_PROPERTY(bool hasMoreResults READ hasMoreResults NOTIFY hasMoreResultsChanged)
+    Q_PROPERTY(int searchSource READ searchSource WRITE setSearchSource NOTIFY searchSourceChanged)
 
 public:
     explicit MusicSearchManager(QObject *parent = nullptr);
+    ~MusicSearchManager() override;
+
+    enum Source { Music, Video, Both };
+
+    int searchSource() const;
+    void setSearchSource(int source);
 
     SearchResultsModel *results() const;
     bool searching() const;
@@ -83,6 +90,7 @@ public:
     Q_INVOKABLE void clearPreviewState();
     Q_INVOKABLE void download(const QString &identifier, const QString &title, const QString &destinationFolder);
     Q_INVOKABLE void cancelDownload();
+    Q_INVOKABLE void downloadCover(const QString &identifier, const QString &thumbnail, const QString &title, const QString &destinationFolder);
 
 signals:
     void searchingChanged();
@@ -94,6 +102,7 @@ signals:
     void errorChanged();
     void statusChanged();
     void hasMoreResultsChanged();
+    void searchSourceChanged();
     void previewReady(const QString &path, const QString &title, const QString &artist, const QString &thumbnail, qint64 durationMs);
     void previewStopRequested();
     void downloadFinished(const QString &path);
@@ -109,6 +118,7 @@ private:
 
     static constexpr int SearchPageSize = 50;
 
+    void fetchCover(QStringList urls, const QString &title);
     void setSearching(bool value);
     void setDownloading(bool value);
     void setPreviewing(bool value);
@@ -127,19 +137,24 @@ private:
     void schedulePendingSearchResume();
 
     void requestSongs(bool append);
-    void finishSearch(const QByteArray &output, const QString &failure, bool append);
+    void sendSearchRequest(int kind, bool append);
+    void cancelSearch();
+    void finishSearch(const QVariantList &page, const QString &failure, bool append);
     void finishPreview(const QByteArray &output, int exitCode);
     void finishDownload(const QByteArray &output, const QByteArray &errorOutput, int exitCode);
     void emitPreviewReady(const QString &path);
 
-    QVariantList parseSearchResults(const QByteArray &data, QString &continuation) const;
+    QVariantList parseSearchResults(const QByteArray &data, int kind, QString &continuation) const;
     QString previewCacheDirectory() const;
     QString findCachedPreview(const QString &baseName) const;
 
     QProcess m_process;
     QNetworkAccessManager m_network;
-    QNetworkReply *m_reply = nullptr;
-    QString m_continuation;
+    QList<QNetworkReply *> m_replies;
+    QString m_continuations[2];
+    QVariantList m_pages[2];
+    QString m_searchFailure;
+    int m_source = Music;
     SearchResultsModel m_results;
 
     QByteArray m_standardOutput;
@@ -155,6 +170,7 @@ private:
     QString m_status;
     QString m_destinationFolder;
     QString m_searchQuery;
+    QString m_coverFolder;
 
     Operation m_operation = Operation::None;
 

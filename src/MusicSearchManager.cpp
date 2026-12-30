@@ -7,6 +7,7 @@
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
+#include <QSettings>
 #include <QDir>
 #include <QFileInfo>
 #include <QRegularExpression>
@@ -16,6 +17,7 @@
 #include <QSet>
 #include <QTimer>
 #include <QCoreApplication>
+#include <QImage>
 
 SearchResultsModel::SearchResultsModel(QObject *parent)
     : QAbstractListModel(parent) {
@@ -135,6 +137,20 @@ MusicSearchManager::MusicSearchManager(QObject *parent)
             this, &MusicSearchManager::processError);
 
     QDir().mkpath(previewCacheDirectory());
+
+    m_source = qBound(int(Music),
+                      QSettings().value(QStringLiteral("discover/searchSource"), int(Music)).toInt(),
+                      int(Both));
+}
+
+MusicSearchManager::~MusicSearchManager() {
+    cancelSearch();
+    m_process.disconnect(this);
+
+    if (m_process.state() != QProcess::NotRunning) {
+        m_process.kill();
+        m_process.waitForFinished(2000);
+    }
 }
 
 SearchResultsModel *MusicSearchManager::results() const {
@@ -358,13 +374,12 @@ void MusicSearchManager::search(const QString &query) {
     setSearching(true);
 
     m_results.clear();
-    m_continuation.clear();
 
     requestSongs(false);
 }
 
 void MusicSearchManager::loadMoreResults() {
-    if (m_continuation.isEmpty() || m_downloading || m_searching || m_loadingMore)
+    if (!m_hasMoreResults || m_downloading || m_searching || m_loadingMore)
         return;
 
     m_loadingMore = true;
@@ -376,16 +391,66 @@ void MusicSearchManager::loadMoreResults() {
     requestSongs(true);
 }
 
-void MusicSearchManager::requestSongs(bool append) {
-    if (m_reply) {
-        QNetworkReply *old = m_reply;
-        m_reply = nullptr;
-        old->abort();
+void MusicSearchManager::cancelSearch() {
+    for (QNetworkReply *reply : std::as_const(m_replies)) {
+        reply->disconnect(this);
+        reply->abort();
+        reply->deleteLater();
     }
 
+    m_replies.clear();
+}
+
+int MusicSearchManager::searchSource() const {
+    return m_source;
+}
+
+void MusicSearchManager::setSearchSource(int source) {
+    if (source < Music || source > Both || source == m_source)
+        return;
+
+    m_source = source;
+    QSettings().setValue(QStringLiteral("discover/searchSource"), source);
+    emit searchSourceChanged();
+
+    cancelSearch();
+    m_loadingMore = false;
+    setSearching(false);
+    m_continuations[Music].clear();
+    m_continuations[Video].clear();
+    setHasMoreResults(false);
+
+    if (!m_searchQuery.isEmpty() && !m_downloading)
+        search(m_searchQuery);
+}
+
+void MusicSearchManager::requestSongs(bool append) {
+    cancelSearch();
+    m_searchFailure.clear();
+
+    for (int kind : {Music, Video}) {
+        m_pages[kind].clear();
+
+        if (!append)
+            m_continuations[kind].clear();
+
+        if (m_source != Both && m_source != kind)
+            continue;
+
+        if (append && m_continuations[kind].isEmpty())
+            continue;
+
+        sendSearchRequest(kind, append);
+    }
+}
+
+void MusicSearchManager::sendSearchRequest(int kind, bool append) {
+    const bool music = kind == Music;
+
     const QJsonObject client{
-        {QStringLiteral("clientName"), QStringLiteral("WEB_REMIX")},
-        {QStringLiteral("clientVersion"), QStringLiteral("1.20260707.12.00")},
+        {QStringLiteral("clientName"), music ? QStringLiteral("WEB_REMIX") : QStringLiteral("WEB")},
+        {QStringLiteral("clientVersion"),
+         music ? QStringLiteral("1.20260707.12.00") : QStringLiteral("2.20260707.00.00")},
         {QStringLiteral("hl"), QStringLiteral("en")}
     };
 
@@ -394,57 +459,73 @@ void MusicSearchManager::requestSongs(bool append) {
     };
 
     if (append) {
-        body.insert(QStringLiteral("continuation"), m_continuation);
+        body.insert(QStringLiteral("continuation"), m_continuations[kind]);
     } else {
         body.insert(QStringLiteral("query"), m_searchQuery);
-        body.insert(QStringLiteral("params"), QStringLiteral("EgWKAQIIAWoKEAoQAxAEEAkQBQ=="));
+        body.insert(QStringLiteral("params"),
+                    music ? QStringLiteral("EgWKAQIIAWoKEAoQAxAEEAkQBQ==")
+                          : QStringLiteral("EgIQAfABAQ=="));
     }
 
-    QNetworkRequest request(QUrl(QStringLiteral(
-        "https://music.youtube.com/youtubei/v1/search?prettyPrint=false")));
+    const QString host = music ? QStringLiteral("https://music.youtube.com")
+                               : QStringLiteral("https://www.youtube.com");
+
+    QNetworkRequest request(QUrl(host + QStringLiteral("/youtubei/v1/search?prettyPrint=false")));
     request.setHeader(QNetworkRequest::ContentTypeHeader, QStringLiteral("application/json"));
-    request.setRawHeader("Origin", "https://music.youtube.com");
+    request.setRawHeader("Origin", host.toUtf8());
     request.setTransferTimeout(15000);
 
     QNetworkReply *reply = m_network.post(
         request, QJsonDocument(body).toJson(QJsonDocument::Compact));
-    m_reply = reply;
+    m_replies.append(reply);
 
-    connect(reply, &QNetworkReply::finished, this, [this, reply, append]() {
+    connect(reply, &QNetworkReply::finished, this, [this, reply, kind, append]() {
         reply->deleteLater();
+        m_replies.removeOne(reply);
 
-        if (reply != m_reply)
+        if (reply->error() == QNetworkReply::NoError)
+            m_pages[kind] = parseSearchResults(reply->readAll(), kind, m_continuations[kind]);
+        else
+            m_searchFailure = reply->errorString();
+
+        if (!m_replies.isEmpty())
             return;
 
-        m_reply = nullptr;
+        QVariantList page;
+        const qsizetype longest = qMax(m_pages[Music].size(), m_pages[Video].size());
 
-        if (reply->error() != QNetworkReply::NoError) {
-            finishSearch({}, reply->errorString(), append);
-            return;
+        for (qsizetype i = 0; i < longest; ++i) {
+            for (int source : {Music, Video}) {
+                if (i < m_pages[source].size())
+                    page.append(m_pages[source].at(i));
+            }
         }
 
-        finishSearch(reply->readAll(), {}, append);
+        finishSearch(page, page.isEmpty() ? m_searchFailure : QString(), append);
     });
 }
 
 namespace {
 
-void collect(const QJsonValue &value, QList<QJsonObject> &songs, QString &continuation) {
+void collect(const QJsonValue &value, const QString &renderer,
+             QList<QJsonObject> &items, QString &continuation) {
     if (value.isArray()) {
         for (const QJsonValue &child : value.toArray())
-            collect(child, songs, continuation);
+            collect(child, renderer, items, continuation);
         return;
     }
 
     const QJsonObject object = value.toObject();
 
     for (auto it = object.begin(); it != object.end(); ++it) {
-        if (it.key() == QLatin1String("musicResponsiveListItemRenderer"))
-            songs.append(it.value().toObject());
+        if (it.key() == renderer)
+            items.append(it.value().toObject());
         else if (it.key() == QLatin1String("nextContinuationData"))
             continuation = it.value().toObject().value(QStringLiteral("continuation")).toString();
+        else if (it.key() == QLatin1String("continuationCommand"))
+            continuation = it.value().toObject().value(QStringLiteral("token")).toString();
         else
-            collect(it.value(), songs, continuation);
+            collect(it.value(), renderer, items, continuation);
     }
 }
 
@@ -455,14 +536,54 @@ QJsonArray columnRuns(const QJsonObject &song, int column) {
         .value(QStringLiteral("runs")).toArray();
 }
 
+QString firstText(const QJsonObject &object, const QString &key) {
+    return object.value(key).toObject().value(QStringLiteral("runs")).toArray()
+        .at(0).toObject().value(QStringLiteral("text")).toString();
 }
 
-QVariantList MusicSearchManager::parseSearchResults(const QByteArray &data, QString &continuation) const {
+int toSeconds(const QString &text) {
+    int seconds = 0;
+    for (const QString &part : text.split(QLatin1Char(':')))
+        seconds = seconds * 60 + part.toInt();
+    return seconds;
+}
+
+}
+
+QVariantList MusicSearchManager::parseSearchResults(const QByteArray &data, int kind, QString &continuation) const {
     QVariantList found;
     QList<QJsonObject> songs;
 
     continuation.clear();
-    collect(QJsonDocument::fromJson(data).object(), songs, continuation);
+    collect(QJsonDocument::fromJson(data).object(),
+            kind == Music ? QStringLiteral("musicResponsiveListItemRenderer")
+                          : QStringLiteral("videoRenderer"),
+            songs, continuation);
+
+    if (kind == Video) {
+        for (const QJsonObject &video : songs) {
+            const QString id = video.value(QStringLiteral("videoId")).toString();
+            const QString title = firstText(video, QStringLiteral("title"));
+            const QString length = video.value(QStringLiteral("lengthText")).toObject()
+                .value(QStringLiteral("simpleText")).toString();
+
+            if (id.isEmpty() || title.isEmpty())
+                continue;
+
+            found.append(QVariantMap{
+                {QStringLiteral("identifier"), QStringLiteral("https://www.youtube.com/watch?v=") + id},
+                {QStringLiteral("title"), title},
+                {QStringLiteral("creator"), firstText(video, QStringLiteral("ownerText"))},
+                {QStringLiteral("duration"), toSeconds(length)},
+                {QStringLiteral("thumbnail"),
+                 QStringLiteral("https://i.ytimg.com/vi/%1/mqdefault.jpg").arg(id)},
+                {QStringLiteral("thumbnailWidth"), 320},
+                {QStringLiteral("thumbnailHeight"), 180}
+            });
+        }
+
+        return found;
+    }
 
     static const QRegularExpression timePattern(QStringLiteral("^(\\d+:)?\\d{1,2}:\\d{2}$"));
     static const QRegularExpression sizePattern(QStringLiteral("=w\\d+-h\\d+"));
@@ -687,7 +808,9 @@ void MusicSearchManager::download(
         QStringLiteral("--convert-thumbnails"),
         QStringLiteral("png"),
         QStringLiteral("--ppa"),
-        QStringLiteral("ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih"),
+        identifier.startsWith(QStringLiteral("https://music."))
+            ? QStringLiteral("ThumbnailsConvertor+ffmpeg_o:-vf crop=ih:ih")
+            : QStringLiteral("ThumbnailsConvertor+ffmpeg_o:-vf crop=iw:ih"),
         QStringLiteral("-f"),
         QStringLiteral("bestaudio[ext=m4a]/bestaudio[ext=mp3]"),
         QStringLiteral("-P"),
@@ -825,7 +948,7 @@ void MusicSearchManager::schedulePendingSearchResume() {
 }
 
 void MusicSearchManager::finishSearch(
-    const QByteArray &output,
+    const QVariantList &page,
     const QString &failure,
     bool append
 ) {
@@ -837,8 +960,6 @@ void MusicSearchManager::finishSearch(
         setStatus({});
         return;
     }
-
-    const QVariantList page = parseSearchResults(output, m_continuation);
 
     if (append) {
         QSet<QString> existingIds;
@@ -867,10 +988,10 @@ void MusicSearchManager::finishSearch(
         m_results.replace(page);
     }
 
-    setHasMoreResults(!m_continuation.isEmpty());
+    setHasMoreResults(!m_continuations[Music].isEmpty() || !m_continuations[Video].isEmpty());
 
     if (m_results.count() == 0) {
-        setStatus(QStringLiteral("No songs found"));
+        setStatus(QStringLiteral("No results found"));
     } else if (m_hasMoreResults) {
         setStatus(QStringLiteral("%1 results · Scroll for more").arg(m_results.count()));
     } else {
@@ -971,4 +1092,56 @@ void MusicSearchManager::finishDownload(
     emit downloadFinished(path);
 
     schedulePendingSearchResume();
+}
+
+void MusicSearchManager::downloadCover(const QString &identifier, const QString &thumbnail,
+                                       const QString &title, const QString &destinationFolder) {
+    m_coverFolder = QUrl(destinationFolder).toLocalFile();
+
+    QStringList urls;
+
+    if (identifier.startsWith(QStringLiteral("https://music."))) {
+        QString large = thumbnail;
+        large.replace(QStringLiteral("=w544-h544"), QStringLiteral("=w1200-h1200"));
+        urls << large << thumbnail;
+    } else {
+        const QString id = identifier.section(QStringLiteral("v="), 1);
+        const QString base = QStringLiteral("https://i.ytimg.com/vi/%1/").arg(id);
+        urls << base + QStringLiteral("maxresdefault.jpg")
+             << base + QStringLiteral("mqdefault.jpg");
+    }
+
+    setError({});
+    setStatus(QStringLiteral("Downloading cover…"));
+    fetchCover(urls, title);
+}
+
+void MusicSearchManager::fetchCover(QStringList urls, const QString &title) {
+    QNetworkRequest request{QUrl(urls.takeFirst())};
+    request.setTransferTimeout(15000);
+
+    QNetworkReply *reply = m_network.get(request);
+
+    connect(reply, &QNetworkReply::finished, this, [this, reply, urls, title]() {
+        reply->deleteLater();
+
+        QImage image;
+        if (reply->error() != QNetworkReply::NoError || !image.loadFromData(reply->readAll())) {
+            if (!urls.isEmpty()) {
+                fetchCover(urls, title);
+                return;
+            }
+            setStatus({});
+            setError(QStringLiteral("Could not download the cover."));
+            return;
+        }
+
+        const int side = qMin(image.width(), image.height());
+        image = image.copy((image.width() - side) / 2, (image.height() - side) / 2, side, side);
+
+        if (image.save(m_coverFolder))
+            setStatus(QStringLiteral("Cover saved: ") + m_coverFolder);
+        else
+            setError(QStringLiteral("Could not save the cover."));
+    });
 }

@@ -274,6 +274,16 @@ QString Library::thumbCacheDir() const {
     return dir;
 }
 
+void Library::clearCache() {
+    m_player->setSource(QUrl());
+
+    const QString previews = QStandardPaths::writableLocation(QStandardPaths::CacheLocation)
+                             + QStringLiteral("/previews");
+
+    for (const QString &dir : {previews, coverCacheDir(), thumbCacheDir()})
+        QDir(dir).removeRecursively();
+}
+
 QString Library::lyricsDir() const {
     const QString dir = kuteConfigDir() + "/txts";
     QDir().mkpath(dir);

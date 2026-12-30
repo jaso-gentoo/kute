@@ -1,4 +1,3 @@
-
 #include "Library.h"
 #include "LibraryInternal.h"
 
@@ -7,6 +6,7 @@
 #include <QFileInfo>
 #include <QFile>
 #include <QImage>
+#include <QImageWriter>
 #include <QPainter>
 #include <QPainterPath>
 #include <QCryptographicHash>
@@ -14,6 +14,9 @@
 #include <QEventLoop>
 #include <QTimer>
 #include <QMetaObject>
+#include <QPointer>
+#include <QThread>
+#include <QUuid>
 
 #include <taglib/fileref.h>
 #include <taglib/tag.h>
@@ -78,6 +81,56 @@ bool unloadPlayerSource(QMediaPlayer *player, int timeoutMs = 3000) {
     QObject::disconnect(timeoutConnection);
 
     return player->mediaStatus() == QMediaPlayer::NoMedia;
+}
+
+QString createSquareCoverFile(const QString &sourcePath,
+                              qreal left,
+                              qreal top,
+                              qreal size,
+                              const QString &outputPath) {
+    if (sourcePath.isEmpty() || outputPath.isEmpty())
+        return QString();
+
+    QImage source;
+    if (!source.load(sourcePath))
+        return QString();
+
+    if (source.isNull() || source.width() <= 0 || source.height() <= 0)
+        return QString();
+
+    const qreal maxCropSize = qreal(qMin(source.width(), source.height()));
+    const qreal cropSize = qBound<qreal>(1.0, size, maxCropSize);
+    const qreal maxLeft = qreal(source.width()) - cropSize;
+    const qreal maxTop = qreal(source.height()) - cropSize;
+    const qreal cropLeft = qBound<qreal>(0.0, left, maxLeft);
+    const qreal cropTop = qBound<qreal>(0.0, top, maxTop);
+
+    QImage result(1024, 1024, QImage::Format_ARGB32_Premultiplied);
+    result.fill(Qt::transparent);
+
+    QPainter painter(&result);
+    painter.setRenderHint(QPainter::SmoothPixmapTransform, true);
+    painter.drawImage(
+        QRectF(0, 0, 1024, 1024),
+        source,
+        QRectF(cropLeft, cropTop, cropSize, cropSize)
+    );
+    painter.end();
+
+    if (!QDir().mkpath(QFileInfo(outputPath).absolutePath()))
+        return QString();
+
+    QFile::remove(outputPath);
+
+    QImageWriter writer(outputPath, "png");
+    writer.setCompression(1);
+
+    if (!writer.write(result)) {
+        QFile::remove(outputPath);
+        return QString();
+    }
+
+    return outputPath;
 }
 
 }
@@ -820,6 +873,104 @@ bool Library::saveMetadata(int index,
     }
 
     return true;
+}
+
+QString Library::createSquareCover(const QString &sourcePath,
+                                   qreal left,
+                                   qreal top,
+                                   qreal size) {
+    const QString normalizedPath = normalizeLocalPath(sourcePath);
+    if (normalizedPath.isEmpty())
+        return QString();
+
+    const QString outputPath = coverCacheDir()
+        + "/crop-selection-"
+        + QUuid::createUuid().toString(QUuid::WithoutBraces)
+        + ".png";
+
+    return createSquareCoverFile(
+        normalizedPath,
+        left,
+        top,
+        size,
+        outputPath
+    );
+}
+
+void Library::createSquareCoverAsync(const QString &sourcePath,
+                                     qreal left,
+                                     qreal top,
+                                     qreal size,
+                                     int requestId) {
+    const QString normalizedPath = normalizeLocalPath(sourcePath);
+
+    const QString outputPath = coverCacheDir()
+        + "/crop-selection-"
+        + QUuid::createUuid().toString(QUuid::WithoutBraces)
+        + ".png";
+
+    QPointer<Library> self(this);
+
+    QThread *worker = QThread::create(
+        [self, normalizedPath, left, top, size, outputPath, requestId]() {
+            const QString result = createSquareCoverFile(
+                normalizedPath,
+                left,
+                top,
+                size,
+                outputPath
+            );
+
+            if (!self) {
+                if (!result.isEmpty())
+                    QFile::remove(result);
+                return;
+            }
+
+            const bool queued = QMetaObject::invokeMethod(
+                self.data(),
+                [self, requestId, result]() {
+                    if (self) {
+                        emit self->squareCoverCreated(requestId, result);
+                    } else if (!result.isEmpty()) {
+                        QFile::remove(result);
+                    }
+                },
+                Qt::QueuedConnection
+            );
+
+            if (!queued && !result.isEmpty())
+                QFile::remove(result);
+        }
+    );
+
+    connect(worker, &QThread::finished, worker, &QObject::deleteLater);
+    worker->start();
+}
+
+void Library::discardSquareCover(const QString &path) {
+    const QString normalizedPath = normalizeLocalPath(path);
+    if (normalizedPath.isEmpty())
+        return;
+
+    const QFileInfo info(normalizedPath);
+    if (!info.exists() || !info.isFile() || info.isSymLink())
+        return;
+
+    if (!info.fileName().startsWith("crop-selection-")
+            || info.suffix().compare("png", Qt::CaseInsensitive) != 0)
+        return;
+
+    const QString cacheDirectory =
+        QDir::cleanPath(QFileInfo(coverCacheDir()).absoluteFilePath());
+
+    const QString targetDirectory =
+        QDir::cleanPath(info.absolutePath());
+
+    if (targetDirectory != cacheDirectory)
+        return;
+
+    QFile::remove(normalizedPath);
 }
 
 bool Library::removeCurrentCover() {

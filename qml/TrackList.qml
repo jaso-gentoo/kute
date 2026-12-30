@@ -621,33 +621,25 @@ Item {
                     }
                     function onRefreshStarted() {
                         list._preRefreshCount = list.count
-                        list._preRefreshNearBot = (list.contentY + list.height >= list.contentHeight - 60)
-                        list._preRefreshBase = list._bottomComp
+                        list._preRefreshNearBot = list.contentHeight > list.height
+                            && (list.contentY + list.height >= list.contentHeight - 60)
+                        bottomCompAnim.stop()
+                        list._bottomComp = 0
                         if (list._preRefreshNearBot) {
-                            bottomCompAnim.stop()
                             scrollCompAnim.stop()
-                            list._bottomComp += Math.min(list.count, 200) * (42 + list.spacing) + 5000
+                            list._bottomComp = Math.min(list.count, 200) * (42 + list.spacing) + 5000
                         }
                     }
+
                     function onRefreshFinished() {
                         if (list._preRefreshCount < 0) return
                         const removed = list._preRefreshCount - list.count
                         const wasNearBot = list._preRefreshNearBot
-                        const base = list._preRefreshBase
                         list._preRefreshCount = -1
                         list._preRefreshNearBot = false
 
-                        if (!wasNearBot) {
-                            if (list._bottomComp > base) list._bottomComp = base
-                            return
-                        }
-
-                        if (removed <= 0) {
-                            if (list._bottomComp > base) {
-                                bottomCompAnim.from = list._bottomComp
-                                bottomCompAnim.to = base
-                                bottomCompAnim.restart()
-                            }
+                        if (!wasNearBot || removed <= 0) {
+                            list._bottomComp = 0
                             return
                         }
 
@@ -655,7 +647,7 @@ Item {
                         bottomCompAnim.stop()
                         scrollCompAnim.stop()
 
-                        list._bottomComp = base + removed * stride
+                        list._bottomComp = removed * stride
 
                         const yMax = Math.max(0, list.contentHeight - list.height)
                         if (Math.abs(list.contentY - yMax) > 0.5) {
@@ -670,7 +662,7 @@ Item {
                         }
 
                         bottomCompAnim.from = list._bottomComp
-                        bottomCompAnim.to = base
+                        bottomCompAnim.to = 0
                         bottomCompAnim.restart()
                     }
                 }

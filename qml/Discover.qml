@@ -3,6 +3,8 @@ import QtQuick.Controls.Basic
 import QtQuick.Effects
 import QtQuick.Layouts
 import Qt5Compat.GraphicalEffects
+import QtQuick.Dialogs
+import QtCore
 
 Item {
     id: root
@@ -19,6 +21,24 @@ Item {
 
     function clearSearchFocus() {
         searchField.focus = false
+    }
+
+    FileDialog {
+        id: coverFileDialog
+        title: "Save cover"
+        fileMode: FileDialog.SaveFile
+        defaultSuffix: "jpg"
+        nameFilters: ["JPEG (*.jpg *.jpeg)", "PNG (*.png)"]
+        currentFolder: StandardPaths.writableLocation(StandardPaths.PicturesLocation)
+
+        property string trackId: ""
+        property string trackThumb: ""
+        property string suggestedName: "cover.jpg"
+
+        onVisibleChanged: if (visible) currentFile = suggestedName
+
+        onAccepted: searchManager.downloadCover(
+            trackId, trackThumb, "", selectedFile.toString())
     }
 
     function maybeLoadMore() {
@@ -159,7 +179,10 @@ Item {
                         background: Item {}
 
                         onTextChanged: root.query = text
-                        onAccepted: root.runSearch()
+                        onAccepted: {
+                            root.runSearch()
+                            root.clearSearchFocus()
+                        }
                         selectionColor: theme.primary
                         selectedTextColor: theme.background
                     }
@@ -375,7 +398,7 @@ Item {
                 Item {
                     Layout.fillWidth: true
                     Layout.preferredHeight: searchManager.error.length > 0
-                        ? errorText.implicitHeight
+                        ? Math.min(errorText.implicitHeight, 110)
                         : 0
                     clip: true
                     opacity: searchManager.error.length > 0 ? 1 : 0
@@ -726,6 +749,63 @@ Item {
                                         color: theme.outline
                                         font.pixelSize: 9
                                         elide: Text.ElideRight
+                                    }
+                                }
+
+                                Rectangle {
+                                    readonly property bool song: resultItem.identifier.startsWith("https://music.")
+
+                                    Layout.preferredWidth: badge.implicitWidth + 12
+                                    Layout.preferredHeight: 18
+                                    radius: 6
+                                    color: song
+                                        ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.20)
+                                        : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.07)
+
+                                    Text {
+                                        id: badge
+                                        anchors.centerIn: parent
+                                        text: parent.song ? "Song" : "Video"
+                                        color: parent.song ? theme.primary : theme.outline
+                                        font.pixelSize: 9
+                                        font.weight: Font.DemiBold
+                                    }
+                                }
+
+                                Button {
+                                    id: coverButton
+
+                                    Layout.preferredWidth: 28
+                                    Layout.preferredHeight: 28
+                                    padding: 0
+
+                                    onClicked: {
+                                        root.clearSearchFocus()
+                                        coverFileDialog.trackId = resultItem.identifier
+                                        coverFileDialog.trackThumb = resultItem.thumbnail
+                                        coverFileDialog.suggestedName =
+                                            resultItem.title.replace(/[\\\/:*?"<>|]/g, "_") + ".jpg"
+                                        coverFileDialog.open()
+                                    }
+
+                                    background: Rectangle {
+                                        radius: 7
+                                        color: coverButton.hovered || coverButton.down
+                                            ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.14)
+                                            : "transparent"
+
+                                        Behavior on color { ColorAnimation { duration: 140 } }
+                                    }
+
+                                    HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+                                    contentItem: Item {
+                                        Icon {
+                                            anchors.centerIn: parent
+                                            glyph: "\ue3f4"
+                                            iconSize: 17
+                                            iconColor: theme.primary
+                                        }
                                     }
                                 }
 

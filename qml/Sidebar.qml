@@ -411,7 +411,12 @@ Rectangle {
                             iconSize: 16
                             iconColor: theme.onBackground
                             x: backHover.hovered ? -2 : 0
-                            Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
+                            Behavior on x {
+                                NumberAnimation {
+                                    duration: 180
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
                         }
 
                         Text {
@@ -420,6 +425,14 @@ Rectangle {
                             color: theme.onBackground
                             font.pixelSize: 12
                             font.weight: Font.Medium
+                        }
+
+                        Text {
+                            text: Qt.application.version
+                            color: theme.outline
+                            font.pixelSize: 10
+                            font.weight: Font.Normal
+                            opacity: 0.75
                         }
                     }
 

@@ -931,4 +931,36 @@ ApplicationWindow {
         preventStealing: true
         onPressed: window.startSystemResize(Qt.BottomEdge | Qt.RightEdge)
     }
+    Item {
+        id: focusDropper
+        anchors.fill: parent
+        z: 10000
+
+        readonly property Item field: window.activeFocusItem
+            && window.activeFocusItem.cursorPosition !== undefined
+            ? window.activeFocusItem : null
+
+        PointHandler {
+            acceptedButtons: Qt.AllButtons
+            onActiveChanged: {
+                const f = focusDropper.field
+                if (!active || !f)
+                    return
+                const p = f.mapFromItem(null, point.scenePosition.x, point.scenePosition.y)
+                if (!f.contains(p))
+                    f.focus = false
+            }
+        }
+
+        Connections {
+            target: focusDropper.field
+            ignoreUnknownSignals: true
+
+            function onAccepted() { focusDropper.field.focus = false }
+            function onVisibleChanged() {
+                if (!focusDropper.field.visible)
+                    focusDropper.field.focus = false
+            }
+        }
+    }
 }

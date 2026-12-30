@@ -200,6 +200,16 @@ public:
                                   const QString &album,
                                   const QString &coverSourcePath,
                                   const QString &newFileName);
+    Q_INVOKABLE QString createSquareCover(const QString &sourcePath,
+                                          qreal left,
+                                          qreal top,
+                                          qreal size);
+    Q_INVOKABLE void createSquareCoverAsync(const QString &sourcePath,
+                                            qreal left,
+                                            qreal top,
+                                            qreal size,
+                                            int requestId);
+    Q_INVOKABLE void discardSquareCover(const QString &path);
     Q_INVOKABLE bool removeCurrentCover();
     Q_INVOKABLE bool saveCoverTo(const QString &destPath);
     Q_INVOKABLE QString loadTrackText(int index, bool preferLrc);
@@ -215,6 +225,7 @@ public:
     Q_INVOKABLE void requestCloseSearch() { emit searchShouldClose(); }
     Q_INVOKABLE QString toFileUrl(const QString &localPath) const;
     void setVolume(int v);
+    Q_INVOKABLE void clearCache();
 
     Q_INVOKABLE QString formatDuration(qint64 ms) const;
     Q_INVOKABLE QString formatFileSize(qint64 bytes) const;
@@ -253,6 +264,7 @@ signals:
     void refreshStarted();
     void refreshFinished();
     void visualizerEnabledChanged();
+    void squareCoverCreated(int requestId, const QString &resultPath);
 
 private slots:
     void flushPresence();

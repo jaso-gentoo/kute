@@ -744,6 +744,60 @@ FocusScope {
                         onClicked: theme.restartApplication()
                     }
                 }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 58
+                    radius: 10
+                    color: cacheHov.containsMouse
+                        ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.08)
+                        : "transparent"
+                    Behavior on color { ColorAnimation { duration: 200 } }
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 12
+
+                        Icon {
+                            glyph: "\ue872"
+                            iconSize: 18
+                            iconColor: theme.onBackground
+                        }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Clear cache"
+                                color: theme.onBackground
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Remove previews and covers, then restart"
+                                color: theme.outline
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                        }
+                    }
+
+                    MouseArea {
+                        id: cacheHov
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            library.clearCache()
+                            theme.restartApplication()
+                        }
+                    }
+                }
             }
 
             ModalSection {
@@ -846,6 +900,83 @@ FocusScope {
                         description: "Show current track in Discord status"
                         rowChecked: library.discordRpcEnabled
                         onToggled: library.discordRpcEnabled = !library.discordRpcEnabled
+                    }
+                }
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 50
+                    color: "transparent"
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 14
+                        anchors.rightMargin: 14
+                        spacing: 12
+
+                        Icon { glyph: "\ue8b6"; iconSize: 18; iconColor: theme.onBackground }
+
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 1
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Discover search"
+                                color: theme.onBackground
+                                font.pixelSize: 13
+                                font.weight: Font.Medium
+                                elide: Text.ElideRight
+                            }
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Where to look for tracks"
+                                color: theme.outline
+                                font.pixelSize: 11
+                                elide: Text.ElideRight
+                            }
+                        }
+
+                        RowLayout {
+                            spacing: 6
+
+                            Repeater {
+                                model: ["Music", "Video", "Both"]
+
+                                Rectangle {
+                                    id: chip
+                                    required property int index
+                                    required property string modelData
+                                    readonly property bool active: musicSearch.searchSource === index
+
+                                    Layout.preferredWidth: chipText.implicitWidth + 24
+                                    Layout.preferredHeight: 30
+                                    radius: 10
+                                    color: active || chipHov.containsMouse
+                                        ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.22)
+                                        : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.06)
+                                    scale: chipHov.pressed ? 0.94 : (chipHov.containsMouse ? 1.03 : 1.0)
+                                    Behavior on color { ColorAnimation { duration: 180 } }
+                                    Behavior on scale { NumberAnimation { duration: 150 } }
+
+                                    Text {
+                                        id: chipText
+                                        anchors.centerIn: parent
+                                        text: chip.modelData
+                                        color: chip.active ? theme.primary : theme.onBackground
+                                        font.pixelSize: 11
+                                        font.weight: Font.DemiBold
+                                    }
+
+                                    MouseArea {
+                                        id: chipHov
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: musicSearch.searchSource = chip.index
+                                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

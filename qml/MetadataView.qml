@@ -1,3 +1,4 @@
+import QtCore
 import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -17,12 +18,20 @@ FocusScope {
     property bool textIsLrc: true
     property string statusText: ""
     property string newCoverPath: ""
+    property int newCoverVersion: 0
     property string tagContent: ""
     property string lrcContent: ""
 
     property bool removeCoverRequested: false
     property bool savingInProgress: false
     property bool deleteConfirmOpen: false
+    property bool cropDialogOpen: false
+    property bool cropProcessing: false
+    property int cropRequestId: 0
+    property string cropSourcePath: ""
+    property real cropZoom: 1
+    property real cropOffsetX: 0
+    property real cropOffsetY: 0
 
     signal closeRequested
     signal saved
@@ -111,14 +120,112 @@ FocusScope {
         }
     }
 
+    function discardNewCover() {
+        if (newCoverPath !== "")
+            library.discardSquareCover(newCoverPath)
+
+        newCoverPath = ""
+    }
+
+    function openCrop(path) {
+        cropRequestId++
+        cropProcessing = false
+        cropSourcePath = path
+        cropZoom = 1
+        cropOffsetX = 0
+        cropOffsetY = 0
+        removeCoverRequested = false
+        statusText = ""
+        cropDialogOpen = true
+
+        Qt.callLater(function() {
+            if (tab.cropDialogOpen)
+                cropKeyHandler.forceActiveFocus()
+        })
+    }
+
+    function resetCropView() {
+        if (cropImage.status !== Image.Ready
+                || cropImage.implicitWidth <= 0
+                || cropImage.implicitHeight <= 0
+                || cropViewport.width <= 0
+                || cropViewport.height <= 0)
+            return
+
+        cropZoom = 1
+
+        const imageWidth = cropImage.implicitWidth * cropImage.baseScale
+        const imageHeight = cropImage.implicitHeight * cropImage.baseScale
+
+        cropOffsetX = (cropViewport.width - imageWidth) / 2
+        cropOffsetY = (cropViewport.height - imageHeight) / 2
+
+        clampCropOffsets()
+    }
+
+    function clampCropOffsets() {
+        if (cropImage.status !== Image.Ready)
+            return
+
+        cropOffsetX = Math.max(
+            cropViewport.width - cropImage.width,
+            Math.min(0, cropOffsetX)
+        )
+
+        cropOffsetY = Math.max(
+            cropViewport.height - cropImage.height,
+            Math.min(0, cropOffsetY)
+        )
+    }
+
+    function closeCrop() {
+        cropRequestId++
+        cropProcessing = false
+        cropDialogOpen = false
+        cropSourcePath = ""
+    }
+
+    function applyCrop() {
+        if (!cropDialogOpen
+                || cropProcessing
+                || cropImage.status !== Image.Ready
+                || cropImage.implicitWidth <= 0
+                || cropImage.implicitHeight <= 0
+                || cropImage.width <= 0
+                || cropImage.height <= 0)
+            return
+
+        const scale = cropImage.width / cropImage.implicitWidth
+
+        if (scale <= 0)
+            return
+
+        const cropSize = cropViewport.width / scale
+        const left = -cropImage.x / scale
+        const top = -cropImage.y / scale
+
+        cropProcessing = true
+        cropRequestId++
+
+        library.createSquareCoverAsync(
+            cropSourcePath,
+            left,
+            top,
+            cropSize,
+            cropRequestId
+        )
+    }
+
     Rectangle {
         id: deleteScrim
-        parent: Overlay.overlay
+
+        parent: tab.Window.window ? tab.Window.window.contentItem : tab
         anchors.fill: parent
         color: Qt.rgba(0, 0, 0, 0.5)
         visible: opacity > 0.01
         opacity: tab.deleteConfirmOpen ? 1 : 0
         z: 20000
+
         Behavior on opacity {
             NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
         }
@@ -140,7 +247,8 @@ FocusScope {
 
     Rectangle {
         id: deletePanel
-        parent: Overlay.overlay
+
+        parent: tab.Window.window ? tab.Window.window.contentItem : tab
         anchors.centerIn: parent
         width: 340
         implicitHeight: deleteContent.implicitHeight
@@ -151,18 +259,28 @@ FocusScope {
         border.width: 1
         z: 20001
         visible: opacity > 0.01
+        enabled: tab.deleteConfirmOpen
         opacity: tab.deleteConfirmOpen ? 1 : 0
         scale: tab.deleteConfirmOpen ? 1.0 : 0.94
 
         Behavior on opacity {
-            NumberAnimation { duration: 160; easing.type: Easing.OutCubic }
+            NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
         }
 
         Behavior on scale {
             NumberAnimation {
-                duration: 200
+                duration: 220
                 easing.type: Easing.OutBack
-                easing.overshoot: 1.6
+                easing.overshoot: 1.4
+            }
+        }
+
+        Keys.priority: Keys.BeforeItem
+
+        Keys.onPressed: (event) => {
+            if (event.key === Qt.Key_Escape) {
+                tab.deleteConfirmOpen = false
+                event.accepted = true
             }
         }
 
@@ -298,11 +416,343 @@ FocusScope {
         }
     }
 
+    Item {
+        id: cropLayer
+
+        parent: tab.Window.window ? tab.Window.window.contentItem : tab
+        anchors.fill: parent
+        z: 20002
+        visible: tab.cropDialogOpen || opacity > 0.01
+        opacity: tab.cropDialogOpen ? 1 : 0
+        enabled: tab.cropDialogOpen
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 220
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            color: Qt.rgba(0, 0, 0, 0.58)
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.AllButtons
+            hoverEnabled: true
+            preventStealing: true
+            onClicked: tab.closeCrop()
+        }
+
+        Item {
+            id: cropKeyHandler
+
+            anchors.fill: parent
+            z: 1
+            focus: tab.cropDialogOpen
+            opacity: 0.001
+
+            Keys.priority: Keys.BeforeItem
+
+            Keys.onShortcutOverride: (event) => {
+                const isCropSave = event.key === Qt.Key_S
+                    && (event.modifiers & Qt.ControlModifier)
+
+                if (event.key === Qt.Key_Escape || isCropSave)
+                    event.accepted = true
+            }
+
+            Keys.onPressed: (event) => {
+                if (event.key === Qt.Key_Escape) {
+                    tab.closeCrop()
+                    event.accepted = true
+                    return
+                }
+
+                if (event.key === Qt.Key_S
+                        && (event.modifiers & Qt.ControlModifier)) {
+                    tab.applyCrop()
+                    event.accepted = true
+                }
+            }
+        }
+
+        Rectangle {
+            id: cropPanel
+
+            anchors.centerIn: parent
+            width: Math.min(364, parent.width - 24)
+            height: Math.min(426, parent.height - 24)
+            radius: 16
+            color: theme.surface
+            border.color: Qt.rgba(theme.outline.r, theme.outline.g, theme.outline.b, 0.20)
+            border.width: 1
+            z: 2
+            opacity: tab.cropDialogOpen ? 1 : 0
+            scale: tab.cropDialogOpen ? 1 : 0.94
+            enabled: tab.cropDialogOpen
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+            }
+
+            Behavior on scale {
+                NumberAnimation {
+                    duration: 240
+                    easing.type: Easing.OutBack
+                    easing.overshoot: 1.35
+                }
+            }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 18
+                spacing: 12
+
+                Text {
+                    Layout.fillWidth: true
+                    text: "Adjust cover"
+                    color: theme.onBackground
+                    font.pixelSize: 15
+                    font.weight: Font.DemiBold
+                }
+
+                Rectangle {
+                    id: cropViewport
+
+                    property real side: Math.max(
+                        100,
+                        Math.min(300, cropPanel.width - 40, cropPanel.height - 140)
+                    )
+
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: side
+                    Layout.preferredHeight: side
+                    radius: 8
+                    color: "#101010"
+                    clip: true
+
+                    Image {
+                        id: cropImage
+
+                        readonly property real baseScale: implicitWidth > 0 && implicitHeight > 0
+                            ? Math.max(
+                                cropViewport.width / implicitWidth,
+                                cropViewport.height / implicitHeight
+                            )
+                            : 1
+
+                        x: tab.cropOffsetX
+                        y: tab.cropOffsetY
+                        width: implicitWidth * baseScale * tab.cropZoom
+                        height: implicitHeight * baseScale * tab.cropZoom
+
+                        source: tab.cropSourcePath !== ""
+                            ? library.toFileUrl(tab.cropSourcePath)
+                            : ""
+
+                        fillMode: Image.Stretch
+                        asynchronous: true
+                        cache: false
+                        smooth: true
+
+                        onStatusChanged: {
+                            if (status === Image.Ready)
+                                Qt.callLater(tab.resetCropView)
+                        }
+                    }
+
+                    MouseArea {
+                        id: cropDragArea
+
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        hoverEnabled: true
+                        preventStealing: true
+                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+
+                        property real lastX: 0
+                        property real lastY: 0
+
+                        onPressed: (mouse) => {
+                            lastX = mouse.x
+                            lastY = mouse.y
+                        }
+
+                        onPositionChanged: (mouse) => {
+                            if (!pressed)
+                                return
+
+                            tab.cropOffsetX += mouse.x - lastX
+                            tab.cropOffsetY += mouse.y - lastY
+
+                            lastX = mouse.x
+                            lastY = mouse.y
+
+                            tab.clampCropOffsets()
+                        }
+                    }
+
+                    WheelHandler {
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                        blocking: true
+
+                        onWheel: (event) => {
+                            if (cropImage.status !== Image.Ready
+                                    || cropImage.width <= 0
+                                    || cropImage.height <= 0) {
+                                event.accepted = true
+                                return
+                            }
+
+                            const direction = event.angleDelta.y !== 0
+                                ? event.angleDelta.y
+                                : event.pixelDelta.y
+
+                            if (direction === 0) {
+                                event.accepted = true
+                                return
+                            }
+
+                            const factor = direction > 0 ? 1.12 : 1 / 1.12
+                            const nextZoom = Math.max(
+                                1,
+                                Math.min(5, tab.cropZoom * factor)
+                            )
+
+                            const centerX = cropViewport.width / 2
+                            const centerY = cropViewport.height / 2
+
+                            const sourceX = (centerX - cropImage.x) / cropImage.width
+                            const sourceY = (centerY - cropImage.y) / cropImage.height
+
+                            const nextWidth = cropImage.implicitWidth
+                                * cropImage.baseScale
+                                * nextZoom
+
+                            const nextHeight = cropImage.implicitHeight
+                                * cropImage.baseScale
+                                * nextZoom
+
+                            tab.cropZoom = nextZoom
+                            tab.cropOffsetX = centerX - sourceX * nextWidth
+                            tab.cropOffsetY = centerY - sourceY * nextHeight
+
+                            tab.clampCropOffsets()
+                            event.accepted = true
+                        }
+                    }
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: "transparent"
+                        border.color: Qt.rgba(1, 1, 1, 0.8)
+                        border.width: 1
+                        radius: 8
+                        z: 3
+                        visible: cropImage.status === Image.Ready
+                    }
+
+                    Text {
+                        anchors.centerIn: parent
+                        text: cropImage.status === Image.Loading
+                            ? "Loading image..."
+                            : cropImage.status === Image.Error
+                                ? "Could not load image"
+                                : ""
+                        color: "white"
+                        font.pixelSize: 12
+                        visible: cropImage.status !== Image.Ready
+                        z: 4
+                    }
+                }
+
+                Text {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 18
+                    text: "Drag to position · Scroll to zoom"
+                    color: theme.outline
+                    font.pixelSize: 11
+                    horizontalAlignment: Text.AlignHCenter
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 34
+                    spacing: 8
+
+                    Item {
+                        Layout.fillWidth: true
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: cropCancelText.implicitWidth + 28
+                        Layout.preferredHeight: 32
+                        radius: 9
+                        color: cropCancelHover.containsMouse
+                            ? Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.12)
+                            : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.05)
+
+                        Text {
+                            id: cropCancelText
+                            anchors.centerIn: parent
+                            text: "Cancel"
+                            color: theme.onBackground
+                            font.pixelSize: 12
+                            font.weight: Font.Medium
+                        }
+
+                        MouseArea {
+                            id: cropCancelHover
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: tab.closeCrop()
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: cropApplyText.implicitWidth + 28
+                        Layout.preferredHeight: 32
+                        radius: 9
+                        color: theme.primary
+                        opacity: cropImage.status === Image.Ready && !tab.cropProcessing
+                            ? 1
+                            : 0.45
+
+                        Text {
+                            id: cropApplyText
+                            anchors.centerIn: parent
+                            text: tab.cropProcessing ? "Applying..." : "Apply"
+                            color: theme.background
+                            font.pixelSize: 12
+                            font.weight: Font.DemiBold
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            enabled: cropImage.status === Image.Ready && !tab.cropProcessing
+                            cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                            onClicked: tab.applyCrop()
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     onIsActiveChanged: {
         if (isActive) {
             refresh()
         } else {
             deleteConfirmOpen = false
+            closeCrop()
+            discardNewCover()
 
             var w = tab.Window.window
             if (w) {
@@ -326,8 +776,10 @@ FocusScope {
     }
 
     function refresh() {
-        newCoverPath = ""
+        closeCrop()
+        discardNewCover()
         removeCoverRequested = false
+
         titleField.text = library.currentTitle
         artistField.text = library.currentArtist
         albumField.text = library.currentAlbum
@@ -402,6 +854,12 @@ FocusScope {
     }
 
     function performSave() {
+        if (cropDialogOpen) {
+            if (!cropProcessing)
+                applyCrop()
+            return
+        }
+
         if (library.currentIndex < 0) {
             tab.closeRequested()
             return
@@ -451,6 +909,28 @@ FocusScope {
     Connections {
         target: library
 
+        function onSquareCoverCreated(requestId, resultPath) {
+            if (requestId !== tab.cropRequestId || !tab.cropDialogOpen) {
+                if (resultPath !== "")
+                    library.discardSquareCover(resultPath)
+                return
+            }
+
+            tab.cropProcessing = false
+
+            if (resultPath === "") {
+                tab.statusText = "Could not crop image"
+                return
+            }
+
+            tab.discardNewCover()
+            tab.newCoverPath = resultPath
+            tab.newCoverVersion++
+            tab.removeCoverRequested = false
+            tab.closeCrop()
+            tab.statusText = ""
+        }
+
         function onCurrentChanged() {
             if (tab.isActive && !tab.savingInProgress)
                 tab.refresh()
@@ -460,6 +940,7 @@ FocusScope {
     FileDialog {
         id: coverDialog
         title: "Select cover image"
+        currentFolder: StandardPaths.writableLocation(StandardPaths.HomeLocation)
         nameFilters: ["Images (*.jpg *.jpeg *.png *.webp)"]
 
         onAccepted: {
@@ -468,14 +949,14 @@ FocusScope {
             if (p.startsWith("file://"))
                 p = p.substring(7)
 
-            tab.newCoverPath = p
-            tab.removeCoverRequested = false
+            tab.openCrop(p)
         }
     }
 
     FileDialog {
         id: saveCoverDialog
         title: "Save cover image"
+        currentFolder: StandardPaths.writableLocation(StandardPaths.HomeLocation)
         fileMode: FileDialog.SaveFile
         defaultSuffix: "jpg"
         nameFilters: ["JPEG (*.jpg *.jpeg)", "PNG (*.png)", "WebP (*.webp)"]
@@ -584,7 +1065,7 @@ FocusScope {
 
                                 source: {
                                     if (tab.newCoverPath !== "")
-                                        return library.toFileUrl(tab.newCoverPath)
+                                        return library.toFileUrl(tab.newCoverPath) + "?v=" + tab.newCoverVersion
 
                                     if (library.currentCover !== "")
                                         return library.toFileUrl(library.currentCover) + "?v=" + library.coverVersion
@@ -778,10 +1259,12 @@ FocusScope {
                                     enabled: removeCoverBtn.btnActive
 
                                     onClicked: {
-                                        tab.removeCoverRequested = !tab.removeCoverRequested
+                                        const nextRequested = !tab.removeCoverRequested
 
-                                        if (tab.removeCoverRequested)
-                                            tab.newCoverPath = ""
+                                        if (nextRequested)
+                                            tab.discardNewCover()
+
+                                        tab.removeCoverRequested = nextRequested
                                     }
                                 }
                             }
@@ -1335,7 +1818,11 @@ FocusScope {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: tab.closeRequested()
+                        onClicked: {
+                            tab.closeCrop()
+                            tab.discardNewCover()
+                            tab.closeRequested()
+                        }
                     }
                 }
 
