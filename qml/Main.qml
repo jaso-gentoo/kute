@@ -1580,8 +1580,8 @@ ApplicationWindow {
 
     Image {
         id: albedoChibi
-        width: 60
-        height: 60
+        width: 70
+        height: 70
         anchors.right: bottomBar.right
         anchors.rightMargin: 30
         anchors.bottom: bottomBar.top
