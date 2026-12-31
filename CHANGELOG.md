@@ -2,14 +2,14 @@
 
 ### Added
 - More chibi characters:
-  - Anko
+  - Anko (not chibi yet)
   - Agnes
   - Shalltear
   - Frieren
   - Vivian
   - Chomusuke
   - Femme
-  - Rize
+  - Rize (not chibi yet)
 - Custom chibi upload
 - Chibi height/width
 - Chibi offset X/Y
