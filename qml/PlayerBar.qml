@@ -1,7 +1,7 @@
-
 import QtQuick
 import QtQuick.Effects
 import QtQuick.Layouts
+import QtQuick.Window
 
 Rectangle {
     id: bar
@@ -35,10 +35,12 @@ Rectangle {
 
     Connections {
         target: library
+
         function onCurrentChanged() {
             const s = bar._sig()
             if (s === bar._lastSig) return
             bar._lastSig = s
+
             if (!library.hasCurrent) {
                 trackAnim.stop()
                 bar.opacity = 1
@@ -49,6 +51,7 @@ Rectangle {
                 snapshot()
                 return
             }
+
             trackAnim.stop()
             bar.opacity = 1
             coverWrap.opacity = 1
@@ -89,7 +92,13 @@ Rectangle {
             Layout.fillWidth: false
             Layout.fillHeight: true
             clip: true
-            Behavior on _targetW { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+
+            Behavior on _targetW {
+                NumberAnimation {
+                    duration: 260
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             RowLayout {
                 id: trackInfoRow
@@ -97,7 +106,10 @@ Rectangle {
                 height: parent.height
                 opacity: trackInfoSlot._targetW / 200
                 spacing: 10
-                Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                Behavior on opacity {
+                    NumberAnimation { duration: 200 }
+                }
 
                 Item {
                     id: coverWrap
@@ -106,7 +118,10 @@ Rectangle {
                     Layout.alignment: Qt.AlignVCenter
                     transformOrigin: Item.Center
 
-                    transform: Translate { id: coverShift; y: 0 }
+                    transform: Translate {
+                        id: coverShift
+                        y: 0
+                    }
 
                     Rectangle {
                         anchors.fill: parent
@@ -125,8 +140,9 @@ Rectangle {
                     Image {
                         id: coverImg
                         readonly property real dpr: Screen.devicePixelRatio > 0
-                                                        ? Screen.devicePixelRatio : 1
+                            ? Screen.devicePixelRatio : 1
                         readonly property int decodeSize: Math.ceil(48 * dpr)
+
                         anchors.fill: parent
                         source: bar.sCover ? library.toFileUrl(bar.sCover) + "?v=" + library.coverVersion : ""
                         sourceSize.width: decodeSize
@@ -143,6 +159,7 @@ Rectangle {
                         anchors.fill: parent
                         visible: false
                         layer.enabled: true
+
                         Rectangle {
                             anchors.fill: parent
                             radius: 10
@@ -163,7 +180,10 @@ Rectangle {
                         radius: 10
                         color: "#000"
                         opacity: hovCover.containsMouse ? 0.45 : 0
-                        Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                        Behavior on opacity {
+                            NumberAnimation { duration: 180 }
+                        }
 
                         Icon {
                             anchors.centerIn: parent
@@ -172,7 +192,11 @@ Rectangle {
                             iconColor: "white"
                             scale: hovCover.containsMouse ? 1.0 : 0.7
                             opacity: hovCover.containsMouse ? 1 : 0
-                            Behavior on opacity { NumberAnimation { duration: 180 } }
+
+                            Behavior on opacity {
+                                NumberAnimation { duration: 180 }
+                            }
+
                             Behavior on scale {
                                 NumberAnimation {
                                     duration: 220
@@ -199,7 +223,10 @@ Rectangle {
                     spacing: 1
                     clip: true
 
-                    transform: Translate { id: textShift; y: 0 }
+                    transform: Translate {
+                        id: textShift
+                        y: 0
+                    }
 
                     Text {
                         Layout.fillWidth: true
@@ -231,13 +258,18 @@ Rectangle {
                 id: progressBar
                 anchors.fill: parent
                 anchors.bottomMargin: 14
+
                 property real progress: 0
                 property real wavePhase: 0
                 property string _lastPath: ""
 
                 Behavior on progress {
                     id: progressBehavior
-                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
                 }
 
                 Component.onCompleted: {
@@ -251,26 +283,31 @@ Rectangle {
 
                 Connections {
                     target: library
+
                     function onPositionChanged() {
                         progressBar.progress = library.duration > 0
                             ? Math.min(1, Math.max(0, library.position / library.duration))
                             : 0
                     }
+
                     function onDurationChanged() {
                         progressBar.progress = library.duration > 0
                             ? Math.min(1, Math.max(0, library.position / library.duration))
                             : 0
                     }
+
                     function onCurrentChanged() {
                         if (library.currentFilePath === progressBar._lastPath) return
                         progressBar._lastPath = library.currentFilePath
                         progressBehavior.enabled = false
                         progressBar.progress = 0
-                        Qt.callLater(function() { progressBehavior.enabled = true })
+                        Qt.callLater(function() {
+                            progressBehavior.enabled = true
+                        })
                     }
                 }
-                property bool hovering: progMouse.containsMouse || progMouse.pressed
 
+                property bool hovering: progMouse.containsMouse || progMouse.pressed
                 property real lineW: 3
                 property real maxAmp: 3
                 property real phH: 12
@@ -295,15 +332,43 @@ Rectangle {
                     phWAnim.restart()
                 }
 
-                NumberAnimation { id: lineWAnim; target: progressBar; property: "lineW"; duration: 180; easing.type: Easing.OutCubic }
-                NumberAnimation { id: maxAmpAnim; target: progressBar; property: "maxAmp"; duration: 180; easing.type: Easing.OutCubic }
-                NumberAnimation { id: phHAnim; target: progressBar; property: "phH"; duration: 180; easing.type: Easing.OutCubic }
-                NumberAnimation { id: phWAnim; target: progressBar; property: "phW"; duration: 180; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    id: lineWAnim
+                    target: progressBar
+                    property: "lineW"
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+
+                NumberAnimation {
+                    id: maxAmpAnim
+                    target: progressBar
+                    property: "maxAmp"
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+
+                NumberAnimation {
+                    id: phHAnim
+                    target: progressBar
+                    property: "phH"
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
+
+                NumberAnimation {
+                    id: phWAnim
+                    target: progressBar
+                    property: "phW"
+                    duration: 180
+                    easing.type: Easing.OutCubic
+                }
 
                 Timer {
                     interval: 50
                     running: library.isPlaying
                     repeat: true
+
                     onTriggered: {
                         progressBar.wavePhase += 0.12
                         progressBar.requestPaint()
@@ -313,6 +378,7 @@ Rectangle {
                 onPaint: {
                     var ctx = getContext("2d")
                     ctx.reset()
+
                     var cy = height / 2
                     var waveLen = 30
                     var endX = width * progress
@@ -320,9 +386,15 @@ Rectangle {
                     var r = progressBar.lineW / 2
 
                     var grayStart = Math.min(width - r, endX + gap)
+
                     if (grayStart < width - r - 1) {
                         ctx.beginPath()
-                        ctx.strokeStyle = Qt.rgba(theme.surfaceVariant.r, theme.surfaceVariant.g, theme.surfaceVariant.b, 0.45)
+                        ctx.strokeStyle = Qt.rgba(
+                            theme.surfaceVariant.r,
+                            theme.surfaceVariant.g,
+                            theme.surfaceVariant.b,
+                            0.45
+                        )
                         ctx.lineWidth = progressBar.lineW
                         ctx.lineCap = "round"
                         ctx.moveTo(grayStart, cy)
@@ -331,6 +403,7 @@ Rectangle {
                     }
 
                     var waveEndX = Math.max(r, endX - gap)
+
                     if (waveEndX > r + 1) {
                         var steps = Math.max(30, Math.floor((waveEndX - r) / 2))
 
@@ -343,11 +416,14 @@ Rectangle {
                             var t = i / steps
                             var x = r + t * (waveEndX - r)
                             var taper = Math.min(1, (waveEndX - x) / 20)
-                            var wave = Math.sin(x / waveLen * Math.PI * 2 + wavePhase) * progressBar.maxAmp * taper
+                            var wave = Math.sin(x / waveLen * Math.PI * 2 + wavePhase)
+                                * progressBar.maxAmp * taper
                             var y = cy + wave
+
                             if (i === 0) ctx.moveTo(x, y)
                             else ctx.lineTo(x, y)
                         }
+
                         ctx.stroke()
                     } else {
                         ctx.beginPath()
@@ -358,21 +434,52 @@ Rectangle {
 
                     if (progress > 0) {
                         var phX = endX - progressBar.phW / 2
+
                         if (phX < 0) phX = 0
-                        if (phX + progressBar.phW > width) phX = width - progressBar.phW
+                        if (phX + progressBar.phW > width)
+                            phX = width - progressBar.phW
+
                         var phY = cy - progressBar.phH / 2
                         var phR = progressBar.phW / 2
+
                         ctx.beginPath()
                         ctx.fillStyle = theme.primary
                         ctx.moveTo(phX + phR, phY)
                         ctx.lineTo(phX + progressBar.phW - phR, phY)
-                        ctx.arcTo(phX + progressBar.phW, phY, phX + progressBar.phW, phY + phR, phR)
-                        ctx.lineTo(phX + progressBar.phW, phY + progressBar.phH - phR)
-                        ctx.arcTo(phX + progressBar.phW, phY + progressBar.phH, phX + progressBar.phW - phR, phY + progressBar.phH, phR)
+                        ctx.arcTo(
+                            phX + progressBar.phW,
+                            phY,
+                            phX + progressBar.phW,
+                            phY + phR,
+                            phR
+                        )
+                        ctx.lineTo(
+                            phX + progressBar.phW,
+                            phY + progressBar.phH - phR
+                        )
+                        ctx.arcTo(
+                            phX + progressBar.phW,
+                            phY + progressBar.phH,
+                            phX + progressBar.phW - phR,
+                            phY + progressBar.phH,
+                            phR
+                        )
                         ctx.lineTo(phX + phR, phY + progressBar.phH)
-                        ctx.arcTo(phX, phY + progressBar.phH, phX, phY + progressBar.phH - phR, phR)
+                        ctx.arcTo(
+                            phX,
+                            phY + progressBar.phH,
+                            phX,
+                            phY + progressBar.phH - phR,
+                            phR
+                        )
                         ctx.lineTo(phX, phY + phR)
-                        ctx.arcTo(phX, phY, phX + phR, phY, phR)
+                        ctx.arcTo(
+                            phX,
+                            phY,
+                            phX + phR,
+                            phY,
+                            phR
+                        )
                         ctx.closePath()
                         ctx.fill()
                     }
@@ -393,7 +500,9 @@ Rectangle {
                     font.family: "monospace"
                 }
 
-                Item { Layout.fillWidth: true }
+                Item {
+                    Layout.fillWidth: true
+                }
 
                 Text {
                     text: library.formatDuration(library.duration)
@@ -408,10 +517,12 @@ Rectangle {
                 anchors.fill: parent
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
+
                 onClicked: (mouse) => {
                     if (library.duration > 0)
                         library.seek(library.duration * mouse.x / width)
                 }
+
                 onPositionChanged: (mouse) => {
                     if (pressed && library.duration > 0)
                         library.seek(library.duration * mouse.x / width)
@@ -457,9 +568,13 @@ Rectangle {
                 color: likeHov.containsMouse
                     ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.16)
                     : "transparent"
-                Behavior on color { ColorAnimation { duration: 180 } }
+
+                Behavior on color {
+                    ColorAnimation { duration: 180 }
+                }
 
                 scale: likeHov.pressed ? 0.9 : 1.0
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 180
@@ -495,12 +610,17 @@ Rectangle {
                 Layout.preferredHeight: 34
                 Layout.alignment: Qt.AlignVCenter
                 radius: 17
+
                 color: hovPrev.containsMouse
                     ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.16)
                     : "transparent"
-                Behavior on color { ColorAnimation { duration: 180 } }
+
+                Behavior on color {
+                    ColorAnimation { duration: 180 }
+                }
 
                 scale: hovPrev.pressed ? 0.9 : 1.0
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 180
@@ -533,6 +653,7 @@ Rectangle {
                 color: theme.primary
 
                 scale: hovPlay.pressed ? 0.9 : (hovPlay.containsMouse ? 1.04 : 1.0)
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 220
@@ -553,7 +674,11 @@ Rectangle {
                         iconColor: theme.background
                         opacity: library.isPlaying ? 0 : 1
                         scale: library.isPlaying ? 0.6 : 1.0
-                        Behavior on opacity { NumberAnimation { duration: 200 } }
+
+                        Behavior on opacity {
+                            NumberAnimation { duration: 200 }
+                        }
+
                         Behavior on scale {
                             NumberAnimation {
                                 duration: 250
@@ -572,9 +697,7 @@ Rectangle {
                         scale: library.isPlaying ? 1.0 : 0.6
 
                         Behavior on opacity {
-                            NumberAnimation {
-                                duration: 200
-                            }
+                            NumberAnimation { duration: 200 }
                         }
 
                         Behavior on scale {
@@ -601,12 +724,17 @@ Rectangle {
                 Layout.preferredHeight: 34
                 Layout.alignment: Qt.AlignVCenter
                 radius: 17
+
                 color: hovNext.containsMouse
                     ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.16)
                     : "transparent"
-                Behavior on color { ColorAnimation { duration: 180 } }
+
+                Behavior on color {
+                    ColorAnimation { duration: 180 }
+                }
 
                 scale: hovNext.pressed ? 0.9 : 1.0
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 180
@@ -637,14 +765,19 @@ Rectangle {
                 Layout.preferredHeight: 34
                 Layout.alignment: Qt.AlignVCenter
                 radius: 17
+
                 color: library.repeatMode > 0
                     ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.18)
                     : (hovRepeat.containsMouse
                         ? Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.08)
                         : "transparent")
-                Behavior on color { ColorAnimation { duration: 220 } }
+
+                Behavior on color {
+                    ColorAnimation { duration: 220 }
+                }
 
                 scale: hovRepeat.pressed ? 0.9 : 1.0
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 180
@@ -658,7 +791,10 @@ Rectangle {
                     glyph: library.repeatMode === 2 ? "" : ""
                     iconSize: 17
                     iconColor: library.repeatMode > 0 ? theme.primary : theme.onSurface
-                    Behavior on iconColor { ColorAnimation { duration: 220 } }
+
+                    Behavior on iconColor {
+                        ColorAnimation { duration: 220 }
+                    }
                 }
 
                 MouseArea {
@@ -690,8 +826,21 @@ Rectangle {
                     iconColor: theme.outline
                     opacity: library.volume === 0 ? 1 : 0
                     scale: library.volume === 0 ? 1.0 : 0.6
-                    Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.5 } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 260
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 260
+                            easing.type: Easing.OutBack
+                            easing.overshoot: 2.5
+                        }
+                    }
                 }
 
                 Icon {
@@ -701,8 +850,21 @@ Rectangle {
                     iconColor: theme.outline
                     opacity: library.volume === 0 ? 0 : 1
                     scale: library.volume === 0 ? 0.6 : 1.0
-                    Behavior on opacity { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
-                    Behavior on scale { NumberAnimation { duration: 260; easing.type: Easing.OutBack; easing.overshoot: 2.5 } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 260
+                            easing.type: Easing.OutCubic
+                        }
+                    }
+
+                    Behavior on scale {
+                        NumberAnimation {
+                            duration: 260
+                            easing.type: Easing.OutBack
+                            easing.overshoot: 2.5
+                        }
+                    }
                 }
             }
 
@@ -728,20 +890,31 @@ Rectangle {
                     readonly property var spec: library.visualizer.spectrum
                     readonly property int specLen: spec ? spec.length : 0
                     readonly property int barSlotWidth: volArea.barWidth + volArea.barSpacing
-                    readonly property int visibleBars: Math.max(0,
-                        Math.floor((width + volArea.barSpacing) / barSlotWidth))
+                    readonly property int visibleBars: Math.max(
+                        0,
+                        Math.floor((width + volArea.barSpacing) / barSlotWidth)
+                    )
                     readonly property int halfBars: Math.floor(visibleBars / 2)
 
                     opacity: library.visualizerEnabled
                         ? (library.isPlaying ? 1.0 : 0.35)
                         : 0.0
+
                     visible: library.visualizerEnabled || opacity > 0.01
-                    Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 300
+                            easing.type: Easing.OutCubic
+                        }
+                    }
 
                     Repeater {
                         model: volWave.visibleBars
+
                         delegate: Item {
                             required property int index
+
                             width: volArea.barWidth
                             height: volWave.height
 
@@ -751,12 +924,16 @@ Rectangle {
                                 if (index < hb) return index
                                 return volWave.visibleBars - 1 - index
                             }
+
                             readonly property int srcIdx: {
                                 const hb = volWave.halfBars
                                 if (hb <= 0 || volWave.specLen <= 0) return -1
-                                return Math.min(volWave.specLen - 1,
-                                                Math.floor(mirrorIdx * volWave.specLen / hb))
+                                return Math.min(
+                                    volWave.specLen - 1,
+                                    Math.floor(mirrorIdx * volWave.specLen / hb)
+                                )
                             }
+
                             readonly property real level: {
                                 if (srcIdx < 0) return 0
                                 const s = volWave.spec[srcIdx]
@@ -770,8 +947,12 @@ Rectangle {
                                 height: Math.max(2, level * parent.height)
                                 radius: width / 2
                                 color: theme.primary
+
                                 Behavior on height {
-                                    NumberAnimation { duration: 90; easing.type: Easing.OutCubic }
+                                    NumberAnimation {
+                                        duration: 90
+                                        easing.type: Easing.OutCubic
+                                    }
                                 }
                             }
                         }
@@ -786,7 +967,10 @@ Rectangle {
                     height: volHover.hovered ? 6 : 4
                     radius: height / 2
                     color: theme.background
-                    Behavior on height { NumberAnimation { duration: 180 } }
+
+                    Behavior on height {
+                        NumberAnimation { duration: 180 }
+                    }
 
                     Rectangle {
                         width: parent.width * volArea.vol
@@ -803,6 +987,7 @@ Rectangle {
                     color: theme.primary
                     x: volBar.x + volBar.width * volArea.vol - width / 2
                     y: volBar.y + volBar.height / 2 - height / 2
+
                     Behavior on width {
                         NumberAnimation {
                             duration: 180
@@ -821,9 +1006,14 @@ Rectangle {
                     id: volMouse
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: (mouse) => { library.volume = Math.round(mouse.x / width * 100) }
+
+                    onClicked: (mouse) => {
+                        library.volume = Math.round(mouse.x / width * 100)
+                    }
+
                     onPositionChanged: (mouse) => {
-                        if (pressed) library.volume = Math.round(mouse.x / width * 100)
+                        if (pressed)
+                            library.volume = Math.round(mouse.x / width * 100)
                     }
                 }
             }
@@ -841,6 +1031,7 @@ Rectangle {
                 duration: 180
                 easing.type: Easing.InCubic
             }
+
             NumberAnimation {
                 target: textCol
                 property: "opacity"
@@ -848,6 +1039,7 @@ Rectangle {
                 duration: 180
                 easing.type: Easing.InCubic
             }
+
             NumberAnimation {
                 target: coverShift
                 property: "y"
@@ -855,6 +1047,7 @@ Rectangle {
                 duration: 200
                 easing.type: Easing.InCubic
             }
+
             NumberAnimation {
                 target: textShift
                 property: "y"
@@ -880,6 +1073,7 @@ Rectangle {
                 duration: 320
                 easing.type: Easing.OutCubic
             }
+
             NumberAnimation {
                 target: textCol
                 property: "opacity"
@@ -887,6 +1081,7 @@ Rectangle {
                 duration: 320
                 easing.type: Easing.OutCubic
             }
+
             NumberAnimation {
                 target: coverShift
                 property: "y"
@@ -895,6 +1090,7 @@ Rectangle {
                 easing.type: Easing.OutBack
                 easing.overshoot: 1.8
             }
+
             NumberAnimation {
                 target: textShift
                 property: "y"

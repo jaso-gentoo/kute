@@ -155,15 +155,18 @@ FocusScope {
                 var sz = 14
                 tab.drawShapePath(ctx, width / 2, height / 2, sz, spb.shapeKey, theme.primary)
             }
+
             Connections {
                 target: spb
                 function onIsActiveChanged() { spbCanvas.requestPaint() }
             }
+
             Connections {
                 target: theme
                 function onCoverShapeChanged() { spbCanvas.requestPaint() }
                 function onChanged() { spbCanvas.requestPaint() }
             }
+
             Component.onCompleted: requestPaint()
         }
 
@@ -251,8 +254,8 @@ FocusScope {
         property string icon: ""
         property string label: ""
         property string description: ""
-        property bool   rowChecked: false
-        property bool   rowEnabled: true
+        property bool rowChecked: false
+        property bool rowEnabled: true
         signal toggled
 
         Layout.fillWidth: true
@@ -314,6 +317,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     x: setRow.rowChecked ? parent.width - width - 3 : 3
                     color: setRow.rowChecked ? theme.surface : theme.onBackground
+
                     Behavior on x {
                         NumberAnimation {
                             duration: 220
@@ -321,6 +325,7 @@ FocusScope {
                             easing.overshoot: 2.0
                         }
                     }
+
                     Behavior on color { ColorAnimation { duration: 200 } }
                 }
             }
@@ -434,7 +439,7 @@ FocusScope {
             spacing: 12
 
             Icon {
-                                glyph: "\ue3c9"
+                glyph: "\ue3c9"
                 iconSize: 18
                 iconColor: theme.onBackground
             }
@@ -462,7 +467,7 @@ FocusScope {
 
             RowLayout {
                 spacing: 6
-                NavPosBtn { label: "Top";    key: "top" }
+                NavPosBtn { label: "Top"; key: "top" }
                 NavPosBtn { label: "Center"; key: "center" }
                 NavPosBtn { label: "Bottom"; key: "bottom" }
             }
@@ -523,7 +528,7 @@ FocusScope {
             spacing: 12
 
             Icon {
-                                glyph: "\ue5d2"
+                glyph: "\ue5d2"
                 iconSize: 18
                 iconColor: theme.onBackground
             }
@@ -551,7 +556,7 @@ FocusScope {
 
             RowLayout {
                 spacing: 6
-                PanelPosBtn { label: "Top";    key: "top" }
+                PanelPosBtn { label: "Top"; key: "top" }
                 PanelPosBtn { label: "Center"; key: "center" }
                 PanelPosBtn { label: "Bottom"; key: "bottom" }
             }
@@ -607,7 +612,7 @@ FocusScope {
 
                 BackendBtn { label: "OpenGL"; key: "opengl"; visible: !rRow.isWindows; Layout.preferredWidth: visible ? 72 : 0 }
                 BackendBtn { label: "Vulkan"; key: "vulkan" }
-                BackendBtn { label: "D3D11";  key: "d3d11";  visible: rRow.isWindows;  Layout.preferredWidth: visible ? 72 : 0 }
+                BackendBtn { label: "D3D11"; key: "d3d11"; visible: rRow.isWindows; Layout.preferredWidth: visible ? 72 : 0 }
             }
         }
     }
@@ -744,6 +749,7 @@ FocusScope {
                         onClicked: theme.restartApplication()
                     }
                 }
+
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 58
@@ -902,6 +908,7 @@ FocusScope {
                         onToggled: library.discordRpcEnabled = !library.discordRpcEnabled
                     }
                 }
+
                 Rectangle {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 50
@@ -913,7 +920,11 @@ FocusScope {
                         anchors.rightMargin: 14
                         spacing: 12
 
-                        Icon { glyph: "\ue8b6"; iconSize: 18; iconColor: theme.onBackground }
+                        Icon {
+                            glyph: "\ue8b6"
+                            iconSize: 18
+                            iconColor: theme.onBackground
+                        }
 
                         ColumnLayout {
                             Layout.fillWidth: true
@@ -927,6 +938,7 @@ FocusScope {
                                 font.weight: Font.Medium
                                 elide: Text.ElideRight
                             }
+
                             Text {
                                 Layout.fillWidth: true
                                 text: "Where to look for tracks"
@@ -1010,14 +1022,20 @@ FocusScope {
                         onToggled: theme.matugenEnabled = !theme.matugenEnabled
                     }
 
-
-
                     SettingRow {
-                                                icon: "\ue050"
+                        icon: "\ue050"
                         label: "Audio visualizer"
                         description: "Show live spectrum next to volume slider"
                         rowChecked: library.visualizerEnabled
                         onToggled: library.visualizerEnabled = !library.visualizerEnabled
+                    }
+
+                    SettingRow {
+                        icon: "\ue80f"
+                        label: "Snowfall"
+                        description: "Snow gathers on the player bar"
+                        rowChecked: library.snowEnabled
+                        onToggled: library.snowEnabled = !library.snowEnabled
                     }
 
                     SettingRow {
@@ -1036,7 +1054,6 @@ FocusScope {
                         onToggled: theme.hideNavBar = !theme.hideNavBar
                     }
 
-
                     PanelPositionRow {}
                     NavBarPositionRow {}
 
@@ -1053,7 +1070,7 @@ FocusScope {
                             spacing: 12
 
                             Icon {
-                                                                glyph: "\ue405"
+                                glyph: "\ue405"
                                 iconSize: 18
                                 iconColor: theme.onBackground
                             }

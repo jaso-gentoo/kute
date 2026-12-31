@@ -47,11 +47,14 @@ ApplicationWindow {
 
     function openModal(tab) {
         closeFloatingSearch()
+
         if (trackListPage) {
             trackListPage.closeSort()
             trackListPage.closeAddMenu()
         }
+
         if (browseView) browseView.closePlaylistsDialogs()
+
         nowPlayingOverlay.currentTab = tab
         window.settingsOpen = true
     }
@@ -62,11 +65,14 @@ ApplicationWindow {
             window.lastSearchClose = Date.now()
         } else {
             if (Date.now() - window.lastSearchClose < 250) return
+
             if (trackListPage) {
                 trackListPage.closeSort()
                 trackListPage.closeAddMenu()
             }
+
             if (browseView) browseView.closePlaylistsDialogs()
+
             nowPlayingOverlay.currentTab = nowPlayingOverlay.tabSearch
             window.settingsOpen = true
         }
@@ -82,6 +88,7 @@ ApplicationWindow {
 
     function toggleMetadata() {
         if (!library.hasCurrent) return
+
         if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabTrack) {
             window.settingsOpen = false
         } else {
@@ -91,6 +98,7 @@ ApplicationWindow {
 
     function toggleLyrics() {
         if (!library.hasCurrent) return
+
         if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabLyrics) {
             window.settingsOpen = false
         } else {
@@ -99,14 +107,21 @@ ApplicationWindow {
     }
 
     function handleCtrlS() {
-        if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabTrack) {
+        if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabTrack)
             nowPlayingOverlay.performTrackSave()
-        }
     }
 
-    function togglePlayPause() { library.togglePlayPause() }
-    function openFolderDialog() { folderDialog.open() }
-    function toggleInfoPanel() { library.infoPanelVisible = !library.infoPanelVisible }
+    function togglePlayPause() {
+        library.togglePlayPause()
+    }
+
+    function openFolderDialog() {
+        folderDialog.open()
+    }
+
+    function toggleInfoPanel() {
+        library.infoPanelVisible = !library.infoPanelVisible
+    }
 
     function refreshLibrary() {
         if (trackListPage) {
@@ -126,18 +141,20 @@ ApplicationWindow {
 
     function toggleEdit() {
         if (currentPage === 2 && browseView.currentTab !== 0) return
+
         if (currentPage === 0) {
             if (library.showOnlyLiked) return
             if (library.filterArtist !== "" || library.filterAlbum !== "") return
             if (library.filterText !== "") return
-            if (library.sortField !== "custom") {
+
+            if (library.sortField !== "custom")
                 library.applySort("custom", true)
-            }
         } else if (currentPage === 3) {
             if (library.filterText !== "") return
         } else if (currentPage !== 2) {
             return
         }
+
         library.toggleEditMode()
     }
 
@@ -147,22 +164,24 @@ ApplicationWindow {
         } else {
             library.setPlaybackContext("library")
         }
-        if (library.editMode && !window.editAvailable) {
+
+        if (library.editMode && !window.editAvailable)
             library.toggleEditMode()
-        }
     }
 
     function goToHome() {
         library.clearFilter()
         library.setActivePlaylist("")
         closeFloatingSearch()
+
         if (trackListPage) {
             trackListPage.closeSort()
             trackListPage.closeAddMenu()
         }
-        if (browseView) {
+
+        if (browseView)
             browseView.closePlaylistsDialogs()
-        }
+
         library.setPlaybackContext("library")
         window.currentPage = 0
         navRail.currentIndex = 0
@@ -174,21 +193,28 @@ ApplicationWindow {
         library.setActivePlaylist("")
         library.showOnlyLiked = false
         closeFloatingSearch()
+
         if (trackListPage) {
             trackListPage.closeSort()
             trackListPage.closeAddMenu()
         }
-        if (browseView) {
+
+        if (browseView)
             browseView.closePlaylistsDialogs()
-        }
+
         library.setPlaybackContext("library")
         window.currentPage = 2
         navRail.currentIndex = 1
         Qt.callLater(window.syncPlaybackContext)
     }
 
-    function prevTrack() { library.prev() }
-    function nextTrack() { library.next() }
+    function prevTrack() {
+        library.prev()
+    }
+
+    function nextTrack() {
+        library.next()
+    }
 
     function seekBackward() {
         if (!library.hasCurrent || library.duration <= 0) return
@@ -208,16 +234,25 @@ ApplicationWindow {
         window.lastSearchClose = Date.now()
         library.clearFilter()
         library.setActivePlaylist(id)
+
         if (trackListPage) {
             trackListPage.closeSort()
             trackListPage.closeAddMenu()
         }
-        if (browseView) browseView.closePlaylistsDialogs()
+
+        if (browseView)
+            browseView.closePlaylistsDialogs()
+
         window.currentPage = 3
         navRail.currentIndex = 1
-        if (shouldScroll) Qt.callLater(function() {
-            if (playlistDetailPage) playlistDetailPage.scrollToCurrent()
-        })
+
+        if (shouldScroll) {
+            Qt.callLater(function() {
+                if (playlistDetailPage)
+                    playlistDetailPage.scrollToCurrent()
+            })
+        }
+
         Qt.callLater(window.syncPlaybackContext)
     }
 
@@ -229,7 +264,9 @@ ApplicationWindow {
         library.setFilterArtist(name)
         window.currentPage = 0
         navRail.currentIndex = 1
-        if (shouldScroll) Qt.callLater(window.scrollToCurrentTrack)
+
+        if (shouldScroll)
+            Qt.callLater(window.scrollToCurrentTrack)
     }
 
     function navigateToAlbum(name, shouldScroll) {
@@ -240,7 +277,9 @@ ApplicationWindow {
         library.setFilterAlbum(name)
         window.currentPage = 0
         navRail.currentIndex = 1
-        if (shouldScroll) Qt.callLater(window.scrollToCurrentTrack)
+
+        if (shouldScroll)
+            Qt.callLater(window.scrollToCurrentTrack)
     }
 
     function navigateToAll(shouldScroll) {
@@ -250,11 +289,14 @@ ApplicationWindow {
         library.setActivePlaylist("")
         window.currentPage = 0
         navRail.currentIndex = 0
-        if (shouldScroll) Qt.callLater(window.scrollToCurrentTrack)
+
+        if (shouldScroll)
+            Qt.callLater(window.scrollToCurrentTrack)
     }
 
     function scrollToCurrentTrack() {
-        if (trackListPage) trackListPage.scrollToCurrent()
+        if (trackListPage)
+            trackListPage.scrollToCurrent()
     }
 
     Connections {
@@ -532,6 +574,7 @@ ApplicationWindow {
                             easing.type: Easing.OutCubic
                         }
                     }
+
                     onRequestFullscreen: fullscreenPlayer.show()
                 }
             }
@@ -657,9 +700,7 @@ ApplicationWindow {
                         color: hov.containsMouse ? modelData.hover : "transparent"
 
                         Behavior on color {
-                            ColorAnimation {
-                                duration: 150
-                            }
+                            ColorAnimation { duration: 150 }
                         }
 
                         Icon {
@@ -783,6 +824,684 @@ ApplicationWindow {
         onLikeClicked: window.toggleCurrentLike()
     }
 
+	Item {
+		id: snowfallLayer
+		anchors.fill: parent
+		z: 501
+		visible: library.snowEnabled
+			&& !window.floatingSearchOpen
+			&& !fullscreenPlayer.opened
+
+		property var flakes: []
+		property var depthProfile: []
+		property var clumps: []
+
+		property real barX: 0
+		property real barY: 0
+		property real barW: 0
+		property real barH: 0
+
+		property real lastTick: 0
+		property real spawnAccumulator: 0
+		property real releaseCooldown: 0
+
+		readonly property real cellSize: 4
+		readonly property real maxDepth: 10
+		readonly property real barRadius: bottomBar.radius
+		readonly property int maxParticles: 220
+		readonly property real spawnRate: Math.min(18, Math.max(12, barW / 65))
+
+		function resampleProfile(source, count) {
+			const next = []
+
+			for (let i = 0; i < count; ++i) {
+				if (source.length < 2) {
+					next.push(0)
+					continue
+				}
+
+				const position = i / (count - 1) * (source.length - 1)
+				const index = Math.floor(position)
+				const fraction = position - index
+				const a = source[Math.min(index, source.length - 1)]
+				const b = source[Math.min(index + 1, source.length - 1)]
+
+				next.push(a + (b - a) * fraction)
+			}
+
+			return next
+		}
+
+		function syncGeometry() {
+			if (!bottomBar || bottomBar.width <= 0 || bottomBar.height <= 0)
+				return
+
+			const position = bottomBar.mapToItem(window.contentItem, 0, 0)
+			const nextWidth = bottomBar.width
+			const nextHeight = bottomBar.height
+			const nextCount = Math.max(2, Math.ceil(nextWidth / cellSize) + 1)
+
+			if (
+				depthProfile.length !== nextCount
+				|| Math.abs(barW - nextWidth) > 0.1
+			) {
+				depthProfile = resampleProfile(depthProfile, nextCount)
+			}
+
+			barX = position.x
+			barY = position.y
+			barW = nextWidth
+			barH = nextHeight
+
+			snowCanvas.requestPaint()
+		}
+
+		function clearSnow() {
+			flakes = []
+			clumps = []
+			spawnAccumulator = 0
+			releaseCooldown = 0
+
+			const count = Math.max(2, Math.ceil(barW / cellSize) + 1)
+			const next = []
+
+			for (let i = 0; i < count; ++i)
+				next.push(0)
+
+			depthProfile = next
+			lastTick = Date.now()
+
+			snowCanvas.requestPaint()
+		}
+
+		function cornerOffset(localX) {
+			const radius = Math.min(barRadius, barW / 2, barH / 2)
+			const x = Math.max(0, Math.min(barW, localX))
+
+			if (x < radius) {
+				const distance = radius - x
+				return radius - Math.sqrt(Math.max(0, radius * radius - distance * distance))
+			}
+
+			if (x > barW - radius) {
+				const distance = x - (barW - radius)
+				return radius - Math.sqrt(Math.max(0, radius * radius - distance * distance))
+			}
+
+			return 0
+		}
+
+		function groundAt(x) {
+			return barY + cornerOffset(x - barX)
+		}
+
+		function profilePosition(x, profile) {
+			if (profile.length < 2 || barW <= 0)
+				return 0
+
+			const localX = Math.max(0, Math.min(barW, x - barX))
+			return localX / barW * (profile.length - 1)
+		}
+
+		function depthAt(x, profile) {
+			if (profile.length < 2)
+				return 0
+
+			const position = profilePosition(x, profile)
+			const index = Math.floor(position)
+			const fraction = position - index
+			const a = profile[Math.min(index, profile.length - 1)]
+			const b = profile[Math.min(index + 1, profile.length - 1)]
+
+			return a + (b - a) * fraction
+		}
+
+		function surfaceAt(x, profile) {
+			return groundAt(x) - depthAt(x, profile)
+		}
+
+		function profileX(index, profile) {
+			if (profile.length < 2)
+				return barX
+
+			return barX + index / (profile.length - 1) * barW
+		}
+
+		function addSnow(profile, x, amount) {
+			if (profile.length < 2 || barW <= 0)
+				return
+
+			const center = Math.round(profilePosition(x, profile))
+			const weights = [
+				0.10, 0.22, 0.38, 0.62, 0.86,
+				1,
+				0.86, 0.62, 0.38, 0.22, 0.10
+			]
+
+			for (let offset = -5; offset <= 5; ++offset) {
+				const index = center + offset
+
+				if (index < 0 || index >= profile.length)
+					continue
+
+				profile[index] = Math.min(
+					maxDepth,
+					profile[index] + amount * weights[offset + 5]
+				)
+			}
+		}
+
+		function findReleaseCenter(profile) {
+			let bestCenter = -1
+			let bestScore = -1
+			let bestSupport = 0
+			const supportRadius = 9
+			const threshold = maxDepth - 0.01
+
+			for (let i = 0; i < profile.length; ++i) {
+				if (profile[i] < threshold)
+					continue
+
+				let score = 0
+				let support = 0
+
+				const start = Math.max(0, i - supportRadius)
+				const end = Math.min(profile.length - 1, i + supportRadius)
+
+				for (let j = start; j <= end; ++j) {
+					score += profile[j]
+
+					if (profile[j] >= maxDepth * 0.24)
+						support++
+				}
+
+				if (
+					support >= 6
+					&& (
+						score > bestScore
+						|| (
+							Math.abs(score - bestScore) < 0.001
+							&& Math.abs(i - (profile.length - 1) * 0.5)
+								< Math.abs(bestCenter - (profile.length - 1) * 0.5)
+						)
+					)
+				) {
+					bestCenter = i
+					bestScore = score
+					bestSupport = support
+				}
+			}
+
+			return bestSupport >= 6 ? bestCenter : -1
+		}
+
+		function releaseClump(profile, center, output) {
+			if (center < 0 || center >= profile.length)
+				return false
+
+			const radius = 9
+			const start = Math.max(0, center - radius)
+			const end = Math.min(profile.length - 1, center + radius)
+			const count = end - start + 1
+
+			if (count < 5)
+				return false
+
+			const centerX = profileX(center, profile)
+			const depths = []
+			const xOffsets = []
+			const topOffsets = []
+			const bottomOffsets = []
+
+			for (let i = start; i <= end; ++i) {
+				const previous = profile[Math.max(0, i - 1)]
+				const current = profile[i]
+				const next = profile[Math.min(profile.length - 1, i + 1)]
+
+				depths.push((previous + current * 2 + next) * 0.25)
+			}
+
+			let minTop = Infinity
+			let maxBottom = -Infinity
+
+			for (let i = start; i <= end; ++i) {
+				const localIndex = i - start
+				const x = profileX(i, profile)
+				const baseOffset = groundAt(x) - barY
+				const depth = depths[localIndex]
+				const distance = Math.abs(i - center) / radius
+				const envelope = Math.pow(
+					Math.max(0, Math.cos(distance * Math.PI * 0.5)),
+					1.25
+				)
+
+				const available = Math.max(0, depth - 3.2)
+				const removed = Math.min(
+					available,
+					(maxDepth - 3.2) * envelope
+				)
+
+				const remaining = Math.max(0, depth - removed)
+				const top = baseOffset - depth
+				const bottom = baseOffset - remaining
+
+				profile[i] = remaining
+
+				xOffsets.push(x - centerX)
+				topOffsets.push(top)
+				bottomOffsets.push(bottom)
+
+				minTop = Math.min(minTop, top)
+				maxBottom = Math.max(maxBottom, bottom)
+			}
+
+			output.push({
+				x: centerX,
+				y: barY,
+				xOffsets: xOffsets,
+				topOffsets: topOffsets,
+				bottomOffsets: bottomOffsets,
+				top: minTop,
+				bottom: maxBottom,
+				minTop: minTop - radius * cellSize * 0.08,
+				minX: xOffsets[0],
+				maxX: xOffsets[count - 1],
+				rotation: 0,
+				rotationSpeed: (Math.random() - 0.5) * 0.024,
+				vx: (Math.random() - 0.5) * 2,
+				vy: 65,
+				fallY: 0
+			})
+
+			return true
+		}
+
+		function spawnFlake(output) {
+			output.push({
+				x: Math.random() * width,
+				y: -8 - Math.random() * 18,
+				radius: 0.8 + Math.random() * 0.8,
+				alpha: 0.4 + Math.random() * 0.5,
+				speed: 34 + Math.random() * 17,
+				drift: (Math.random() - 0.5) * 3.4,
+				sway: 0.7 + Math.random() * 1.5,
+				phase: Math.random() * Math.PI * 2,
+				age: 0
+			})
+		}
+
+		function advance() {
+			const now = Date.now()
+
+			if (lastTick === 0)
+				lastTick = now
+
+			const dt = Math.max(0.001, Math.min(0.06, (now - lastTick) / 1000))
+			lastTick = now
+
+			if (barW <= 0 || depthProfile.length < 2)
+				syncGeometry()
+
+			if (barW <= 0 || depthProfile.length < 2)
+				return
+
+			const profile = depthProfile.slice()
+			const nextFlakes = []
+			const nextClumps = []
+
+			releaseCooldown = Math.max(0, releaseCooldown - dt)
+			spawnAccumulator += dt * spawnRate
+
+			while (spawnAccumulator >= 1 && flakes.length < maxParticles) {
+				spawnFlake(flakes)
+				spawnAccumulator -= 1
+			}
+
+			if (flakes.length >= maxParticles)
+				spawnAccumulator = Math.min(spawnAccumulator, 1)
+
+			for (let i = 0; i < clumps.length; ++i) {
+				const particle = clumps[i]
+
+				particle.vy = Math.min(115, particle.vy + 20 * dt)
+				particle.fallY += particle.vy * dt
+				particle.x += particle.vx * dt
+				particle.rotation += particle.rotationSpeed * dt
+
+				const passedBottom = particle.y
+					+ particle.fallY
+					+ particle.minTop > height + 2
+
+				const passedSide = particle.x + particle.maxX < -4
+					|| particle.x + particle.minX > width + 4
+
+				if (!passedBottom && !passedSide)
+					nextClumps.push(particle)
+			}
+
+			for (let i = 0; i < flakes.length; ++i) {
+				const particle = flakes[i]
+
+				particle.age += dt
+				particle.x += (
+					particle.drift
+					+ Math.sin(particle.age * 1.1 + particle.phase) * particle.sway
+				) * dt
+
+				particle.y += particle.speed * dt
+
+				if (
+					particle.x >= barX
+					&& particle.x <= barX + barW
+					&& particle.y + particle.radius >= surfaceAt(particle.x, profile)
+				) {
+					addSnow(profile, particle.x, 0.62 + particle.radius * 0.055)
+					continue
+				}
+
+				if (
+					particle.y < height + 12
+					&& particle.x > -12
+					&& particle.x < width + 12
+				) {
+					nextFlakes.push(particle)
+				}
+			}
+
+			if (releaseCooldown <= 0) {
+				const center = findReleaseCenter(profile)
+
+				if (center >= 0 && releaseClump(profile, center, nextClumps))
+					releaseCooldown = 0.85
+			}
+
+			depthProfile = profile
+			flakes = nextFlakes
+			clumps = nextClumps
+
+			if (visible)
+				snowCanvas.requestPaint()
+		}
+
+		function drawSurface(ctx) {
+			const source = depthProfile
+
+			if (source.length < 2)
+				return
+
+			const gradient = ctx.createLinearGradient(
+				0,
+				barY - maxDepth,
+				0,
+				barY + barRadius + 2
+			)
+
+			gradient.addColorStop(0, "#FFFFFF")
+			gradient.addColorStop(0.55, "#F0F6FC")
+			gradient.addColorStop(1, "#D5E3F0")
+
+			let index = 0
+
+			while (index < source.length) {
+				while (index < source.length && source[index] <= 0.015)
+					index++
+
+				if (index >= source.length)
+					break
+
+				const start = Math.max(0, index - 1)
+				let end = index
+
+				while (end + 1 < source.length && source[end + 1] > 0.015)
+					end++
+
+				const finish = Math.min(source.length - 1, end + 1)
+				let totalDepth = 0
+
+				for (let i = start; i <= finish; ++i)
+					totalDepth += source[i]
+
+				ctx.globalAlpha = Math.min(
+					1,
+					Math.max(0.15, totalDepth / (finish - start + 1) / 2.2)
+				)
+
+				let firstX = profileX(start, source)
+				let firstY = groundAt(firstX) - source[start]
+				let previousX = firstX
+				let previousY = firstY
+
+				ctx.beginPath()
+				ctx.moveTo(firstX, firstY)
+
+				for (let i = start + 1; i <= finish; ++i) {
+					const currentX = profileX(i, source)
+					const currentY = groundAt(currentX) - source[i]
+
+					ctx.quadraticCurveTo(
+						previousX,
+						previousY,
+						(previousX + currentX) * 0.5,
+						(previousY + currentY) * 0.5
+					)
+
+					previousX = currentX
+					previousY = currentY
+				}
+
+				const lastX = profileX(finish, source)
+				const lastY = groundAt(lastX) - source[finish]
+
+				ctx.lineTo(lastX, lastY)
+				ctx.lineTo(lastX, groundAt(lastX) + 0.5)
+
+				for (let i = finish; i >= start; --i) {
+					const x = profileX(i, source)
+					ctx.lineTo(x, groundAt(x) + 0.5)
+				}
+
+				ctx.closePath()
+				ctx.fillStyle = gradient
+				ctx.fill()
+
+				ctx.beginPath()
+				ctx.moveTo(firstX, firstY)
+
+				previousX = firstX
+				previousY = firstY
+
+				for (let i = start + 1; i <= finish; ++i) {
+					const currentX = profileX(i, source)
+					const currentY = groundAt(currentX) - source[i]
+
+					ctx.quadraticCurveTo(
+						previousX,
+						previousY,
+						(previousX + currentX) * 0.5,
+						(previousY + currentY) * 0.5
+					)
+
+					previousX = currentX
+					previousY = currentY
+				}
+
+				ctx.lineTo(lastX, lastY)
+				ctx.strokeStyle = "rgba(255,255,255,0.92)"
+				ctx.lineWidth = 1.1
+				ctx.lineCap = "round"
+				ctx.lineJoin = "round"
+				ctx.stroke()
+
+				ctx.globalAlpha = 1
+				index = finish + 1
+			}
+
+			ctx.globalAlpha = 1
+		}
+
+		function drawClump(ctx, particle) {
+			const count = particle.xOffsets.length
+
+			if (count < 2)
+				return
+
+			ctx.save()
+			ctx.translate(particle.x, particle.y + particle.fallY)
+			ctx.rotate(particle.rotation)
+
+			ctx.beginPath()
+			ctx.moveTo(particle.xOffsets[0], particle.topOffsets[0])
+
+			for (let i = 1; i < count; ++i) {
+				const previousX = particle.xOffsets[i - 1]
+				const currentX = particle.xOffsets[i]
+				const previousY = particle.topOffsets[i - 1]
+				const currentY = particle.topOffsets[i]
+
+				ctx.quadraticCurveTo(
+					previousX,
+					previousY,
+					(previousX + currentX) * 0.5,
+					(previousY + currentY) * 0.5
+				)
+			}
+
+			ctx.lineTo(
+				particle.xOffsets[count - 1],
+				particle.topOffsets[count - 1]
+			)
+
+			ctx.lineTo(
+				particle.xOffsets[count - 1],
+				particle.bottomOffsets[count - 1]
+			)
+
+			for (let i = count - 2; i >= 0; --i) {
+				const previousX = particle.xOffsets[i + 1]
+				const currentX = particle.xOffsets[i]
+				const previousY = particle.bottomOffsets[i + 1]
+				const currentY = particle.bottomOffsets[i]
+
+				ctx.quadraticCurveTo(
+					previousX,
+					previousY,
+					(previousX + currentX) * 0.5,
+					(previousY + currentY) * 0.5
+				)
+			}
+
+			ctx.lineTo(particle.xOffsets[0], particle.bottomOffsets[0])
+			ctx.closePath()
+
+			const gradient = ctx.createLinearGradient(
+				0,
+				particle.top,
+				0,
+				particle.bottom
+			)
+
+			gradient.addColorStop(0, "#FFFFFF")
+			gradient.addColorStop(0.55, "#F0F6FC")
+			gradient.addColorStop(1, "#D5E3F0")
+
+			ctx.fillStyle = gradient
+			ctx.fill()
+			ctx.strokeStyle = "rgba(255,255,255,0.88)"
+			ctx.lineWidth = 0.8
+			ctx.lineJoin = "round"
+			ctx.stroke()
+			ctx.restore()
+		}
+
+		Canvas {
+			id: snowCanvas
+			anchors.fill: parent
+			visible: snowfallLayer.visible
+
+			onPaint: {
+				const ctx = getContext("2d")
+				ctx.reset()
+
+				snowfallLayer.drawSurface(ctx)
+
+				const particles = snowfallLayer.flakes
+
+				for (let i = 0; i < particles.length; ++i) {
+					const particle = particles[i]
+
+					ctx.globalAlpha = particle.alpha
+					ctx.fillStyle = "#F5FAFF"
+					ctx.beginPath()
+					ctx.arc(
+						particle.x,
+						particle.y,
+						particle.radius,
+						0,
+						Math.PI * 2
+					)
+					ctx.fill()
+				}
+
+				ctx.globalAlpha = 1
+
+				const clumps = snowfallLayer.clumps
+
+				for (let i = 0; i < clumps.length; ++i)
+					snowfallLayer.drawClump(ctx, clumps[i])
+
+				ctx.globalAlpha = 1
+			}
+		}
+
+		Timer {
+			interval: 33
+			repeat: true
+			running: snowfallLayer.visible
+			onTriggered: snowfallLayer.advance()
+		}
+
+		Connections {
+			target: library
+
+			function onSnowEnabledChanged() {
+				snowfallLayer.clearSnow()
+			}
+		}
+
+		Connections {
+			target: bottomBar
+
+			function onXChanged() {
+				snowfallLayer.syncGeometry()
+			}
+
+			function onYChanged() {
+				snowfallLayer.syncGeometry()
+			}
+
+			function onWidthChanged() {
+				snowfallLayer.syncGeometry()
+			}
+
+			function onHeightChanged() {
+				snowfallLayer.syncGeometry()
+			}
+		}
+
+		onVisibleChanged: {
+			if (visible) {
+				syncGeometry()
+				lastTick = Date.now()
+				snowCanvas.requestPaint()
+			}
+		}
+
+		Component.onCompleted: {
+			syncGeometry()
+			lastTick = Date.now()
+		}
+	}
+
     FullscreenPlayer {
         id: fullscreenPlayer
         anchors.fill: parent
@@ -791,6 +1510,14 @@ ApplicationWindow {
 
     Connections {
         target: window
+
+        function onWidthChanged() {
+            Qt.callLater(snowfallLayer.syncGeometry)
+        }
+
+        function onHeightChanged() {
+            Qt.callLater(snowfallLayer.syncGeometry)
+        }
 
         function onAnyModalOpenChanged() {
             if (window.anyModalOpen && trackListPage)
@@ -802,9 +1529,11 @@ ApplicationWindow {
         sequence: "Escape"
         enabled: !window.anyModalOpen
             && !fullscreenPlayer.opened
-            && (library.filterArtist.length > 0
+            && (
+                library.filterArtist.length > 0
                 || library.filterAlbum.length > 0
-                || library.activePlaylistId !== "")
+                || library.activePlaylistId !== ""
+            )
 
         onActivated: {
             if (library.activePlaylistId !== "") {
@@ -812,7 +1541,10 @@ ApplicationWindow {
                 window.currentPage = 2
                 navRail.currentIndex = 1
                 Qt.callLater(window.syncPlaybackContext)
-            } else if (library.filterArtist.length > 0 || library.filterAlbum.length > 0) {
+            } else if (
+                library.filterArtist.length > 0
+                || library.filterAlbum.length > 0
+            ) {
                 library.clearFilter()
                 window.currentPage = 2
                 navRail.currentIndex = 1
@@ -853,6 +1585,7 @@ ApplicationWindow {
     ModalOverlay {
         id: nowPlayingOverlay
         anchors.fill: parent
+        z: 1000
         open: window.settingsOpen
 
         onCloseRequested: window.settingsOpen = false
@@ -951,6 +1684,7 @@ ApplicationWindow {
         preventStealing: true
         onPressed: window.startSystemResize(Qt.BottomEdge | Qt.RightEdge)
     }
+
     Item {
         id: focusDropper
         anchors.fill: parent
@@ -962,11 +1696,19 @@ ApplicationWindow {
 
         PointHandler {
             acceptedButtons: Qt.AllButtons
+
             onActiveChanged: {
                 const f = focusDropper.field
+
                 if (!active || !f)
                     return
-                const p = f.mapFromItem(null, point.scenePosition.x, point.scenePosition.y)
+
+                const p = f.mapFromItem(
+                    null,
+                    point.scenePosition.x,
+                    point.scenePosition.y
+                )
+
                 if (!f.contains(p))
                     f.focus = false
             }

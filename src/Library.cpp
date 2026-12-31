@@ -57,12 +57,14 @@ Library::Library(QObject *parent) : QObject(parent) {
     m_infoPanelVisible = m_settings->value("ui/infoPanelVisible", true).toBool();
     m_repeatMode = m_settings->value("player/repeatMode", 0).toInt();
     m_artistsAscending = m_settings->value("library/artistsAscending", true).toBool();
-    m_albumsAscending  = m_settings->value("library/albumsAscending", true).toBool();
+    m_albumsAscending = m_settings->value("library/albumsAscending", true).toBool();
 
     loadMetaCache();
     loadOffsets();
 
     m_visualizerEnabled = m_settings->value("ui/visualizerEnabled", true).toBool();
+    m_snowEnabled = m_settings->value("ui/snowEnabled", false).toBool();
+
     m_visualizer = new AudioVisualizer(m_player, this);
     m_visualizer->setEnabled(m_visualizerEnabled);
 
@@ -164,6 +166,13 @@ void Library::setVisualizerEnabled(bool v) {
     emit visualizerEnabledChanged();
 }
 
+void Library::setSnowEnabled(bool v) {
+    if (m_snowEnabled == v) return;
+    m_snowEnabled = v;
+    m_settings->setValue("ui/snowEnabled", v);
+    emit snowEnabledChanged();
+}
+
 bool Library::discordRpcEnabled() const { return m_rpc->enabled(); }
 void Library::setDiscordRpcEnabled(bool v) { m_rpc->setEnabled(v); }
 bool Library::discordConnected() const { return m_rpc->connected(); }
@@ -175,8 +184,8 @@ void Library::schedulePresence() {
     const qint64 sinceLast = now - m_lastPresenceSent;
 
     int interval = 200;
-    if (sinceLast < 1000)       interval = 700;
-    else if (sinceLast < 3000)  interval = 400;
+    if (sinceLast < 1000) interval = 700;
+    else if (sinceLast < 3000) interval = 400;
 
     m_lastPresenceSent = now;
     m_presenceTimer->setInterval(interval);
@@ -339,6 +348,7 @@ QString Library::toFileUrl(const QString &localPath) const {
 
     return QUrl::fromLocalFile(localPath).toString();
 }
+
 QVariantList Library::searchGrouped(const QString &query) const {
     QVariantList groups;
     const QString q = query.trimmed().toLower();
