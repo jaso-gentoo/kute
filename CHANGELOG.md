@@ -1,3 +1,11 @@
+## v1.7-rc1 — 2027-12-31
+
+### Added
+- More chibi characters
+
+### Changed
+- Improved behavior and optimization of falling snow
+
 ## v1.7-rc0.1 — 2027-12-31
 
 ### Added
