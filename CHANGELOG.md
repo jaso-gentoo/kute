@@ -1,13 +1,13 @@
 ## v1.7-rc1 — 2027-12-31
 
 ### Added
-- More chibi characters
--# - Anko
--# - Agnes
--# - Shalltear
--# - Frieren
--# - Vivian
--# - and custom image to upload
+- More chibi characters:
+  - Anko
+  - Agnes
+  - Shalltear
+  - Frieren
+  - Vivian
+- Custom image upload
 
 ### Changed
 - Improved behavior and optimization of falling snow
