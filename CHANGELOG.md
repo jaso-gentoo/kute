@@ -1,4 +1,6 @@
-## v1.7-rc0 — 2027-01-01
+## v1.7-rc0 — 2027-12-31
+
+# Happy new year!
 
 ### Added
 - Track **Trim** ability in **Metadata View**
