@@ -10,8 +10,7 @@
   - Chomusuke
   - Femme
   - Rize
-- Custom image upload
-
+- Custom chibi upload
 - Chibi height/width
 - Chibi offset X/Y
 - Chibi Mirror X/Y
