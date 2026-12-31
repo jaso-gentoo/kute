@@ -1,3 +1,11 @@
+## v1.7-rc0.1 — 2027-12-31
+
+### Added
+- Chibi Albedo on player bar
+
+### Changed
+- Now snowfall displays in modals menu opened
+
 ## v1.7-rc0 — 2027-12-31
 
 # Happy new year!
