@@ -2,6 +2,12 @@
 
 ### Added
 - More chibi characters
+-# - Anko
+-# - Agnes
+-# - Shalltear
+-# - Frieren
+-# - Vivian
+-# - and custom image to upload
 
 ### Changed
 - Improved behavior and optimization of falling snow
