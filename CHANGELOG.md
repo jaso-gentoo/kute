@@ -7,7 +7,15 @@
   - Shalltear
   - Frieren
   - Vivian
+  - Chomusuke
+  - Femme
+  - Rize
 - Custom image upload
+
+- Chibi height/width
+- Chibi offset X/Y
+- Chibi Mirror X/Y
+- Dark snow for light themes
 
 ### Changed
 - Improved behavior and optimization of falling snow
