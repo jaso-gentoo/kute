@@ -76,6 +76,7 @@ public:
     QSGTexture *texture = nullptr;
     qreal textureDpr = 0;
     int allocatedVertices = 0;
+    bool textureDarkSnow = false;
 };
 
 class SnowRootNode final : public QSGNode
@@ -153,7 +154,8 @@ VertexColor gradientColor(
     qreal y,
     qreal startY,
     qreal endY,
-    qreal opacity)
+    qreal opacity,
+    bool darkSnow)
 {
     const qreal range = qMax<qreal>(0.001, endY - startY);
     const qreal position = qBound<qreal>(
@@ -166,7 +168,21 @@ VertexColor gradientColor(
     qreal g;
     qreal b;
 
-    if (position <= 0.55) {
+    if (darkSnow) {
+        if (position <= 0.55) {
+            const qreal t = position / 0.55;
+
+            r = 42.0 + (32.0 - 42.0) * t;
+            g = 43.0 + (34.0 - 43.0) * t;
+            b = 49.0 + (39.0 - 49.0) * t;
+        } else {
+            const qreal t = (position - 0.55) / 0.45;
+
+            r = 32.0 + (21.0 - 32.0) * t;
+            g = 34.0 + (22.0 - 34.0) * t;
+            b = 39.0 + (27.0 - 39.0) * t;
+        }
+    } else if (position <= 0.55) {
         const qreal t = position / 0.55;
 
         r = 255.0 + (240.0 - 255.0) * t;
@@ -188,12 +204,14 @@ VertexColor gradientColor(
     };
 }
 
-VertexColor whiteColor(qreal opacity)
+VertexColor whiteColor(qreal opacity, bool darkSnow)
 {
+    const int channel = darkSnow ? 25 : 255;
+
     return {
-        255,
-        255,
-        255,
+        channel,
+        darkSnow ? 26 : 255,
+        darkSnow ? 31 : 255,
         qRound(qBound<qreal>(0.0, opacity, 1.0) * 255.0)
     };
 }
@@ -305,13 +323,14 @@ void appendStrokePolyline(
     qreal width,
     qreal opacity,
     qreal feather,
-    bool closed)
+    bool closed,
+    bool darkSnow)
 {
     if (points.size() < 2)
         return;
 
     const qreal halfWidth = width * 0.5;
-    const VertexColor solid = whiteColor(opacity);
+    const VertexColor solid = whiteColor(opacity, darkSnow);
     const VertexColor transparent = transparentColor();
 
     const int segmentCount = closed
@@ -411,12 +430,13 @@ void appendUpperFeatherPolyline(
     QVector<RenderVertex> &vertices,
     const QVector<QPointF> &points,
     qreal feather,
-    qreal opacity)
+    qreal opacity,
+    bool darkSnow)
 {
     if (points.size() < 2 || feather <= 0)
         return;
 
-    const VertexColor solid = whiteColor(opacity);
+    const VertexColor solid = whiteColor(opacity, darkSnow);
     const VertexColor transparent = transparentColor();
 
     for (int i = 0; i + 1 < points.size(); ++i) {
@@ -456,7 +476,7 @@ void appendUpperFeatherPolyline(
     }
 }
 
-QImage createFlakeAtlas(qreal dpr)
+QImage createFlakeAtlas(qreal dpr, bool darkSnow)
 {
     QImage image(
         FlakeAtlasWidth,
@@ -468,6 +488,10 @@ QImage createFlakeAtlas(qreal dpr)
 
     const qreal fringe = 0.5 / qMax<qreal>(1.0, dpr);
     const qreal outerRadius = 16.0;
+
+    const int baseRed = darkSnow ? 22 : 245;
+    const int baseGreen = darkSnow ? 23 : 250;
+    const int baseBlue = darkSnow ? 28 : 255;
 
     for (int radiusIndex = 0; radiusIndex < FlakeRadiusLevels; ++radiusIndex) {
         const qreal t = static_cast<qreal>(radiusIndex)
@@ -515,9 +539,9 @@ QImage createFlakeAtlas(qreal dpr)
                         255
                     );
 
-                    const int red = (245 * alpha + 127) / 255;
-                    const int green = (250 * alpha + 127) / 255;
-                    const int blue = alpha;
+                    const int red = (baseRed * alpha + 127) / 255;
+                    const int green = (baseGreen * alpha + 127) / 255;
+                    const int blue = (baseBlue * alpha + 127) / 255;
 
                     image.setPixel(
                         tileX + x,
@@ -747,6 +771,11 @@ bool SnowfallRenderer::windowActive() const
     return m_windowActive;
 }
 
+bool SnowfallRenderer::darkSnow() const
+{
+    return m_darkSnow;
+}
+
 void SnowfallRenderer::setBarX(qreal value)
 {
     if (sameValue(m_barX, value))
@@ -827,6 +856,17 @@ void SnowfallRenderer::setWindowActive(bool value)
 
     emit windowActiveChanged();
     updateTimerInterval();
+}
+
+void SnowfallRenderer::setDarkSnow(bool value)
+{
+    if (m_darkSnow == value)
+        return;
+
+    m_darkSnow = value;
+
+    emit darkSnowChanged();
+    update();
 }
 
 void SnowfallRenderer::updateTimerInterval()
@@ -1628,7 +1668,7 @@ QSGNode *SnowfallRenderer::updatePaintNode(
 
     if (!root->flakes && window()) {
         QSGTexture *texture = window()->createTextureFromImage(
-            createFlakeAtlas(dpr)
+            createFlakeAtlas(dpr, m_darkSnow)
         );
 
         if (texture) {
@@ -1658,6 +1698,7 @@ QSGNode *SnowfallRenderer::updatePaintNode(
 
             flakeNode->texture = texture;
             flakeNode->textureDpr = dpr;
+            flakeNode->textureDarkSnow = m_darkSnow;
 
             root->flakes = flakeNode;
             root->appendChildNode(flakeNode);
@@ -1666,11 +1707,14 @@ QSGNode *SnowfallRenderer::updatePaintNode(
 
     if (
         root->flakes
-        && !qFuzzyCompare(root->flakes->textureDpr, dpr)
+        && (
+            !qFuzzyCompare(root->flakes->textureDpr, dpr)
+            || root->flakes->textureDarkSnow != m_darkSnow
+        )
         && window()
     ) {
         QSGTexture *newTexture = window()->createTextureFromImage(
-            createFlakeAtlas(dpr)
+            createFlakeAtlas(dpr, m_darkSnow)
         );
 
         if (newTexture) {
@@ -1684,6 +1728,7 @@ QSGNode *SnowfallRenderer::updatePaintNode(
 
             root->flakes->texture = newTexture;
             root->flakes->textureDpr = dpr;
+            root->flakes->textureDarkSnow = m_darkSnow;
 
             delete oldTexture;
         }
@@ -1773,25 +1818,29 @@ QSGNode *SnowfallRenderer::updatePaintNode(
                         topLeft.y(),
                         gradientStart,
                         gradientEnd,
-                        surfaceAlpha
+                        surfaceAlpha,
+                        m_darkSnow
                     ),
                     gradientColor(
                         topRight.y(),
                         gradientStart,
                         gradientEnd,
-                        surfaceAlpha
+                        surfaceAlpha,
+                        m_darkSnow
                     ),
                     gradientColor(
                         bottomRight.y(),
                         gradientStart,
                         gradientEnd,
-                        surfaceAlpha
+                        surfaceAlpha,
+                        m_darkSnow
                     ),
                     gradientColor(
                         bottomLeft.y(),
                         gradientStart,
                         gradientEnd,
-                        surfaceAlpha
+                        surfaceAlpha,
+                        m_darkSnow
                     )
                 );
             }
@@ -1800,7 +1849,8 @@ QSGNode *SnowfallRenderer::updatePaintNode(
                 surfaceVertices,
                 curve,
                 SurfaceFeather,
-                surfaceAlpha * 0.92
+                surfaceAlpha * 0.92,
+                m_darkSnow
             );
 
             index = finish + 1;
@@ -1901,25 +1951,29 @@ QSGNode *SnowfallRenderer::updatePaintNode(
                     topLocal[i].y(),
                     clump.top,
                     clump.bottom,
-                    1.0
+                    1.0,
+                    m_darkSnow
                 ),
                 gradientColor(
                     topLocal[i + 1].y(),
                     clump.top,
                     clump.bottom,
-                    1.0
+                    1.0,
+                    m_darkSnow
                 ),
                 gradientColor(
                     bottomLocal[i + 1].y(),
                     clump.top,
                     clump.bottom,
-                    1.0
+                    1.0,
+                    m_darkSnow
                 ),
                 gradientColor(
                     bottomLocal[i].y(),
                     clump.top,
                     clump.bottom,
-                    1.0
+                    1.0,
+                    m_darkSnow
                 )
             );
         }
@@ -1939,7 +1993,8 @@ QSGNode *SnowfallRenderer::updatePaintNode(
             0.8,
             0.88,
             StrokeFeather,
-            true
+            true,
+            m_darkSnow
         );
     }
 

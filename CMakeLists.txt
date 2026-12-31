@@ -121,6 +121,9 @@ qt_add_qml_module(kute
         resources/shalltear.png
         resources/frieren.png
         resources/vivian.png
+        resources/сhomusuke.png
+        resources/femme.png
+        resources/rize.png
 )
 
 qt_add_resources(kute "fonts"

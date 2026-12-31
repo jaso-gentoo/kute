@@ -278,24 +278,33 @@ FocusScope {
             text: {
                 const w = tab.Window.window
                 if (!w)
-                    return "70"
-                return String(cdf.dimension === "width" ? w.chibiWidth : w.chibiHeight)
+                    return cdf.dimension === "width" || cdf.dimension === "height" ? "70" : "0"
+
+                switch (cdf.dimension) {
+                case "width": return String(w.chibiWidth)
+                case "height": return String(w.chibiHeight)
+                case "offsetX": return String(w.chibiOffsetX)
+                case "offsetY": return String(w.chibiOffsetY)
+                default: return "0"
+                }
             }
             color: theme.onBackground
+            selectionColor: theme.primary
+            selectedTextColor: theme.background
             font.pixelSize: 12
             font.family: "monospace"
             horizontalAlignment: TextInput.AlignHCenter
             verticalAlignment: TextInput.AlignVCenter
             selectByMouse: true
-            inputMethodHints: Qt.ImhDigitsOnly
-            validator: IntValidator {
-                bottom: 40
-                top: 220
-            }
+            inputMethodHints: cdf.dimension === "width" || cdf.dimension === "height"
+                ? Qt.ImhDigitsOnly
+                : Qt.ImhFormattedNumbersOnly
+
+            validator: IntValidator {}
 
             background: Rectangle {
                 radius: 8
-                color: Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.06)
+                color: theme.surfaceVariant
                 border.width: sizeInput.activeFocus ? 1 : 0.7
                 border.color: sizeInput.activeFocus
                     ? theme.primary
@@ -306,15 +315,21 @@ FocusScope {
             onEditingFinished: {
                 const w = tab.Window.window
                 const parsed = Number(text)
+                const isOffset = cdf.dimension === "offsetX" || cdf.dimension === "offsetY"
+                const minimum = isOffset ? -2147483647 : 40
+                const maximum = isOffset ? 2147483647 : 500
+                const fallback = isOffset ? 0 : 70
                 const value = Number.isFinite(parsed)
-                    ? Math.max(40, Math.min(220, Math.round(parsed)))
-                    : 70
+                    ? Math.max(minimum, Math.min(maximum, Math.round(parsed)))
+                    : fallback
 
                 if (w) {
-                    if (cdf.dimension === "width")
-                        w.chibiWidth = value
-                    else
-                        w.chibiHeight = value
+                    switch (cdf.dimension) {
+                    case "width": w.chibiWidth = value; break
+                    case "height": w.chibiHeight = value; break
+                    case "offsetX": w.chibiOffsetX = value; break
+                    case "offsetY": w.chibiOffsetY = value; break
+                    }
                 }
 
                 text = String(value)
@@ -332,6 +347,16 @@ FocusScope {
                 function onChibiHeightChanged() {
                     if (cdf.dimension === "height" && !sizeInput.activeFocus)
                         sizeInput.text = String(tab.Window.window.chibiHeight)
+                }
+
+                function onChibiOffsetXChanged() {
+                    if (cdf.dimension === "offsetX" && !sizeInput.activeFocus)
+                        sizeInput.text = String(tab.Window.window.chibiOffsetX)
+                }
+
+                function onChibiOffsetYChanged() {
+                    if (cdf.dimension === "offsetY" && !sizeInput.activeFocus)
+                        sizeInput.text = String(tab.Window.window.chibiOffsetY)
                 }
             }
         }
@@ -1256,6 +1281,21 @@ FocusScope {
                                 Layout.alignment: Qt.AlignHCenter
 
                                 ChibiPresetBtn {
+                                    label: "Chomusuke"
+                                    presetKey: "сhomusuke"
+                                }
+
+                                ChibiPresetBtn {
+                                    label: "Femme"
+                                    presetKey: "femme"
+                                }
+
+                                ChibiPresetBtn {
+                                    label: "Rize"
+                                    presetKey: "rize"
+                                }
+
+                                ChibiPresetBtn {
                                     label: "Custom"
                                     presetKey: "custom"
                                 }
@@ -1354,10 +1394,69 @@ FocusScope {
                             Text {
                                 Layout.alignment: Qt.AlignBottom
                                 Layout.bottomMargin: 9
-                                text: "40–220"
+                                text: "40–500"
                                 color: theme.outline
                                 font.pixelSize: 9
                             }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: 64
+                        color: "transparent"
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            spacing: 14
+
+                            ChibiDimensionField {
+                                label: "Offset X · px"
+                                dimension: "offsetX"
+                            }
+
+                            ChibiDimensionField {
+                                label: "Offset Y · px"
+                                dimension: "offsetY"
+                            }
+
+                            Text {
+                                Layout.alignment: Qt.AlignBottom
+                                Layout.bottomMargin: 9
+                                text: "Unlimited"
+                                color: theme.outline
+                                font.pixelSize: 9
+                            }
+                        }
+                    }
+
+                    SettingRow {
+                        icon: "\ue3f4"
+                        label: "Mirror X"
+                        description: "Flip image horizontally"
+                        rowChecked: tab.Window.window
+                            ? tab.Window.window.chibiMirrorX
+                            : false
+                        onToggled: {
+                            const w = tab.Window.window
+                            if (w)
+                                w.chibiMirrorX = !w.chibiMirrorX
+                        }
+                    }
+
+                    SettingRow {
+                        icon: "\ue3f4"
+                        label: "Mirror Y"
+                        description: "Flip image vertically"
+                        rowChecked: tab.Window.window
+                            ? tab.Window.window.chibiMirrorY
+                            : false
+                        onToggled: {
+                            const w = tab.Window.window
+                            if (w)
+                                w.chibiMirrorY = !w.chibiMirrorY
                         }
                     }
 
@@ -1411,6 +1510,20 @@ FocusScope {
                         description: "Snow gathers on the player bar"
                         rowChecked: library.snowEnabled
                         onToggled: library.snowEnabled = !library.snowEnabled
+                    }
+
+                    SettingRow {
+                        icon: "\ue80f"
+                        label: "Dark snow"
+                        description: "For light themes"
+                        rowChecked: tab.Window.window
+                            ? tab.Window.window.darkSnowEnabled
+                            : false
+                        onToggled: {
+                            const w = tab.Window.window
+                            if (w)
+                                w.darkSnowEnabled = !w.darkSnowEnabled
+                        }
                     }
 
                     SettingRow {

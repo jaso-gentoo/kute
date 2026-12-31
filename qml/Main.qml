@@ -47,6 +47,11 @@ ApplicationWindow {
     property alias chibiWidth: chibiSettings.chibiWidth
     property alias chibiHeight: chibiSettings.chibiHeight
     property alias reduceSnowFpsWhenUnfocused: chibiSettings.reduceSnowFpsWhenUnfocused
+    property alias darkSnowEnabled: chibiSettings.darkSnowEnabled
+    property alias chibiOffsetX: chibiSettings.chibiOffsetX
+    property alias chibiOffsetY: chibiSettings.chibiOffsetY
+    property alias chibiMirrorX: chibiSettings.chibiMirrorX
+    property alias chibiMirrorY: chibiSettings.chibiMirrorY
 
     Settings {
         id: chibiSettings
@@ -57,6 +62,11 @@ ApplicationWindow {
         property int chibiWidth: 70
         property int chibiHeight: 70
         property bool reduceSnowFpsWhenUnfocused: true
+        property bool darkSnowEnabled: false
+        property int chibiOffsetX: 0
+        property int chibiOffsetY: 0
+        property bool chibiMirrorX: false
+        property bool chibiMirrorY: false
     }
 
     function closeFloatingSearch() {
@@ -859,6 +869,7 @@ ApplicationWindow {
 
         reduceFpsWhenUnfocused: window.reduceSnowFpsWhenUnfocused
         windowActive: window.active
+        darkSnow: window.darkSnowEnabled
     }
 
     Connections {
@@ -874,9 +885,19 @@ ApplicationWindow {
         width: window.chibiWidth
         height: window.chibiHeight
         anchors.right: bottomBar.right
-        anchors.rightMargin: 30
+        anchors.rightMargin: 30 - window.chibiOffsetX
         anchors.bottom: bottomBar.top
-        anchors.bottomMargin: -1
+        anchors.bottomMargin: -1 - window.chibiOffsetY
+
+        mirror: (window.chibiPreset === "albedo") !== window.chibiMirrorX
+
+        transform: Scale {
+            xScale: 1
+            yScale: window.chibiMirrorY ? -1 : 1
+            origin.x: albedoChibi.width / 2
+            origin.y: albedoChibi.height / 2
+        }
+
         source: {
             switch (window.chibiPreset) {
             case "anko":
@@ -889,6 +910,12 @@ ApplicationWindow {
                 return Qt.resolvedUrl("../resources/shalltear.png")
             case "frieren":
                 return Qt.resolvedUrl("../resources/frieren.png")
+            case "сhomusuke":
+                return Qt.resolvedUrl("../resources/сhomusuke.png")
+            case "femme":
+                return Qt.resolvedUrl("../resources/femme.png")
+            case "rize":
+                return Qt.resolvedUrl("../resources/rize.png")
             case "custom":
                 return window.chibiCustomSource
             case "albedo":
@@ -896,16 +923,15 @@ ApplicationWindow {
                 return Qt.resolvedUrl("../resources/albedo-chibi.png")
             }
         }
+
         fillMode: Image.Stretch
         smooth: true
         mipmap: true
-        mirror: window.chibiPreset === "albedo"
         z: 1001
+
         visible: window.albedoChibiEnabled
-            && (
-                window.chibiPreset !== "custom"
-                || window.chibiCustomSource.length > 0
-            )
+            && (window.chibiPreset !== "custom"
+                || window.chibiCustomSource.length > 0)
     }
 
     FullscreenPlayer {

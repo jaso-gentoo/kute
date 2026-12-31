@@ -20,6 +20,7 @@ class SnowfallRenderer : public QQuickItem
     Q_PROPERTY(qreal barRadius READ barRadius WRITE setBarRadius NOTIFY barGeometryChanged)
     Q_PROPERTY(bool reduceFpsWhenUnfocused READ reduceFpsWhenUnfocused WRITE setReduceFpsWhenUnfocused NOTIFY reduceFpsWhenUnfocusedChanged)
     Q_PROPERTY(bool windowActive READ windowActive WRITE setWindowActive NOTIFY windowActiveChanged)
+    Q_PROPERTY(bool darkSnow READ darkSnow WRITE setDarkSnow NOTIFY darkSnowChanged)
 
 public:
     explicit SnowfallRenderer(QQuickItem *parent = nullptr);
@@ -31,6 +32,7 @@ public:
     qreal barRadius() const;
     bool reduceFpsWhenUnfocused() const;
     bool windowActive() const;
+    bool darkSnow() const;
 
     void setBarX(qreal value);
     void setBarY(qreal value);
@@ -39,6 +41,7 @@ public:
     void setBarRadius(qreal value);
     void setReduceFpsWhenUnfocused(bool value);
     void setWindowActive(bool value);
+    void setDarkSnow(bool value);
 
     Q_INVOKABLE void clearSnow();
 
@@ -46,6 +49,7 @@ signals:
     void barGeometryChanged();
     void reduceFpsWhenUnfocusedChanged();
     void windowActiveChanged();
+    void darkSnowChanged();
 
 protected:
     void componentComplete() override;
@@ -124,6 +128,7 @@ private:
 
     bool m_reduceFpsWhenUnfocused = true;
     bool m_windowActive = true;
+    bool m_darkSnow = false;
     bool m_componentComplete = false;
 
     static constexpr qreal CellSize = 4.0;
