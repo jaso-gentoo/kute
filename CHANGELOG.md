@@ -1,4 +1,4 @@
-## v1.7-rc1 — 2027-12-31
+## v1.7-rc1 — 2027-01-01
 
 ### Added
 - More chibi characters:
@@ -12,7 +12,7 @@
 ### Changed
 - Improved behavior and optimization of falling snow
 
-## v1.7-rc0.1 — 2027-12-31
+## v1.7-rc0.1 — 2026-12-31
 
 ### Added
 - Chibi Albedo on player bar
@@ -20,7 +20,7 @@
 ### Changed
 - Now snowfall displays in modals menu opened
 
-## v1.7-rc0 — 2027-12-31
+## v1.7-rc0 — 2026-12-31
 
 # Happy new year!
 
