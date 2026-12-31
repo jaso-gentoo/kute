@@ -32,7 +32,7 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebI
     endif()
 endif()
 
-set(QT_COMPONENTS Core Gui Quick QuickControls2 Multimedia Network)
+set(QT_COMPONENTS Core Gui Qml Quick QuickControls2 Multimedia Network)
 if(UNIX AND NOT APPLE)
     list(APPEND QT_COMPONENTS DBus)
 endif()
@@ -65,6 +65,7 @@ set(SOURCES
     src/AudioVisualizer.cpp
     src/MusicSearchManager.cpp
 )
+
 if(UNIX AND NOT APPLE)
     list(APPEND SOURCES src/MprisController.cpp)
 endif()
@@ -74,6 +75,7 @@ qt_add_executable(kute ${SOURCES})
 if(NOT DEFINED KUTE_VERSION_STRING)
     set(KUTE_VERSION_STRING "v9999")
 endif()
+
 target_compile_definitions(kute PRIVATE KUTE_VERSION_STRING="${KUTE_VERSION_STRING}")
 message(STATUS "kute version string: ${KUTE_VERSION_STRING}")
 
@@ -82,6 +84,9 @@ qt_add_qml_module(kute
     VERSION 1.0
     RESOURCE_PREFIX /qt/qml
     NO_PLUGIN
+    SOURCES
+        src/SnowfallRenderer.h
+        src/SnowfallRenderer.cpp
     QML_FILES
         qml/Main.qml
         qml/Icon.qml
@@ -111,6 +116,11 @@ qt_add_qml_module(kute
         qml/FullscreenPlayer.qml
     RESOURCES
         resources/albedo-chibi.png
+        resources/anko.png
+        resources/agnes.png
+        resources/shalltear.png
+        resources/frieren.png
+        resources/vivian.png
 )
 
 qt_add_resources(kute "fonts"
@@ -125,6 +135,7 @@ target_include_directories(kute PRIVATE ${CMAKE_SOURCE_DIR}/src)
 target_link_libraries(kute PRIVATE
     Qt6::Core
     Qt6::Gui
+    Qt6::Qml
     Qt6::Quick
     Qt6::QuickControls2
     Qt6::Multimedia
