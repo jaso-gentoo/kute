@@ -109,6 +109,8 @@ qt_add_qml_module(kute
         qml/PlaylistItem.qml
         qml/PlaylistTrackItem.qml
         qml/FullscreenPlayer.qml
+    RESOURCES
+        resources/albedo-chibi.png
 )
 
 qt_add_resources(kute "fonts"

@@ -999,6 +999,20 @@ FocusScope {
 
                 GroupedList {
                     SettingRow {
+                        icon: "\ue3f4"
+                        label: "Chibi Albedo :3"
+                        description: "Show Albedo above the player bar"
+                        rowChecked: tab.Window.window
+                            ? tab.Window.window.albedoChibiEnabled
+                            : false
+                        onToggled: {
+                            const w = tab.Window.window
+                            if (w)
+                                w.albedoChibiEnabled = !w.albedoChibiEnabled
+                        }
+                    }
+
+                    SettingRow {
                         icon: "\ue518"
                         label: "Light theme"
                         description: tab.lightLocked
