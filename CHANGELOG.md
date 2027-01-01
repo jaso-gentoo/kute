@@ -6,6 +6,8 @@
   - Optional star bursts when stars touch the PlayerBar
 - Changelog page in the modal menu that displaying release history directly from GitHub
 - Adjusted chibi positioning.
+- Smooth Chibi animations for position changes, resizing and mirroring
+- Crossfade transitions for Chibi appearance, disappearance and character changes
 
 ### Changed
 - Visual effects settings now allow switching between Snowfall and Starfall.
