@@ -74,9 +74,7 @@ public:
             static_cast<size_t>(std::numeric_limits<unsigned int>::max());
 
         const size_t actualLength = std::min(length, maxLength);
-        const QByteArray data = m_file.read(
-            static_cast<qint64>(actualLength)
-        );
+        const QByteArray data = m_file.read(static_cast<qint64>(actualLength));
 
         return TagLib::ByteVector(
             data.constData(),
@@ -88,15 +86,12 @@ public:
         if (!ensureWritable())
             return;
 
-        m_file.write(
-            data.data(),
-            static_cast<qint64>(data.size())
-        );
+        m_file.write(data.data(), static_cast<qint64>(data.size()));
     }
 
     void insert(const TagLib::ByteVector &data,
                 TagLib::offset_t start,
-                size_t replace) override {
+                size_t replace = 0) override {
         if (!ensureWritable())
             return;
 
@@ -132,8 +127,8 @@ public:
         m_file.resize(position + dataSize + tail.size());
     }
 
-    void removeBlock(TagLib::offset_t start,
-                     size_t length) override {
+    void removeBlock(TagLib::offset_t start = 0,
+                     size_t length = 0) override {
         if (!ensureWritable())
             return;
 
@@ -172,8 +167,7 @@ public:
         return m_file.isOpen();
     }
 
-    void seek(TagLib::offset_t offset,
-              Position position = Beginning) override {
+    void seek(long offset, Position position = Beginning) override {
         if (!m_file.isOpen())
             return;
 
@@ -195,21 +189,21 @@ public:
             m_file.seek(0);
     }
 
-    TagLib::offset_t tell() const override {
+    long tell() const override {
         if (!m_file.isOpen())
             return 0;
 
-        return static_cast<TagLib::offset_t>(m_file.pos());
+        return static_cast<long>(m_file.pos());
     }
 
-    TagLib::offset_t length() override {
+    long length() override {
         if (!m_file.isOpen())
             return 0;
 
-        return static_cast<TagLib::offset_t>(m_file.size());
+        return static_cast<long>(m_file.size());
     }
 
-    void truncate(TagLib::offset_t length) override {
+    void truncate(long length) override {
         if (!ensureWritable())
             return;
 
