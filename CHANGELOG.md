@@ -12,19 +12,20 @@
 ## v1.7-rc1 — 2027-01-01
 
 ### Added
-- More chibi characters:
-  - Anko (not chibi yet)
-  - Agnes
-  - Shalltear
-  - Frieren
-  - Vivian
-  - Chomusuke
-  - Femme
-  - Rize (not chibi yet)
-- Custom chibi upload
-- Chibi height/width
-- Chibi offset X/Y
-- Chibi Mirror X/Y
+- Chibi
+  - More chibi characters:
+    - Anko (not chibi yet)
+    - Agnes
+    - Shalltear
+    - Frieren
+    - Vivian
+    - Chomusuke
+    - Femme
+    - Rize (not chibi yet)
+  - Custom chibi upload
+  - Chibi height/width
+  - Chibi offset X/Y
+  - Chibi Mirror X/Y
 - Dark snow for light themes
 
 ### Changed
