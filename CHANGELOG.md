@@ -1,3 +1,14 @@
+## v1.8-rc0 — 2027-01-01
+
+### Added
+- Starfall background effect with animated falling stars.
+  - Adjustable starfall angle in Settings → Appearance.
+  - Optional star bursts when stars touch the PlayerBar.
+- Changelog page in the modal menu, displaying release history directly from GitHub.
+
+### Changed
+- Visual effects settings now allow switching between Snowfall and Starfall.
+
 ## v1.7-rc1 — 2027-01-01
 
 ### Added
