@@ -41,32 +41,66 @@ ApplicationWindow {
         return false
     }
 
-    property alias albedoChibiEnabled: chibiSettings.albedoChibiEnabled
-    property alias chibiPreset: chibiSettings.chibiPreset
-    property alias chibiCustomSource: chibiSettings.chibiCustomSource
-    property alias chibiWidth: chibiSettings.chibiWidth
-    property alias chibiHeight: chibiSettings.chibiHeight
-    property alias reduceSnowFpsWhenUnfocused: chibiSettings.reduceSnowFpsWhenUnfocused
-    property alias darkSnowEnabled: chibiSettings.darkSnowEnabled
-    property alias chibiOffsetX: chibiSettings.chibiOffsetX
-    property alias chibiOffsetY: chibiSettings.chibiOffsetY
-    property alias chibiMirrorX: chibiSettings.chibiMirrorX
-    property alias chibiMirrorY: chibiSettings.chibiMirrorY
+    property alias chibiEnabled: appearanceSettings.chibiEnabled
+    property alias chibiPreset: appearanceSettings.chibiPreset
+    property alias chibiCustomSource: appearanceSettings.chibiCustomSource
+    property alias chibiSize: appearanceSettings.chibiSize
+    property alias chibiPosition: appearanceSettings.chibiPosition
+    property alias chibiOffsetX: appearanceSettings.chibiOffsetX
+    property alias chibiOffsetY: appearanceSettings.chibiOffsetY
+    property alias chibiMirrorX: appearanceSettings.chibiMirrorX
+    property alias chibiMirrorY: appearanceSettings.chibiMirrorY
+
+    property alias reduceSnowFpsWhenUnfocused: appearanceSettings.reduceSnowFpsWhenUnfocused
+    property alias darkSnowEnabled: appearanceSettings.darkSnowEnabled
+
+    property alias visualEffectsEnabled: appearanceSettings.visualEffectsEnabled
+    property alias visualEffectType: appearanceSettings.visualEffectType
+    property alias starfallAngle: appearanceSettings.starfallAngle
+    property alias starfallBreakOnPlayerBar: appearanceSettings.starfallBreakOnPlayerBar
 
     Settings {
-        id: chibiSettings
+        id: appearanceSettings
         category: "Appearance"
-        property bool albedoChibiEnabled: false
+
+        property bool chibiEnabled: false
         property string chibiPreset: "albedo"
         property string chibiCustomSource: ""
-        property int chibiWidth: 70
-        property int chibiHeight: 70
-        property bool reduceSnowFpsWhenUnfocused: true
-        property bool darkSnowEnabled: false
+        property int chibiSize: 130
+        property string chibiPosition: "right"
         property int chibiOffsetX: 0
         property int chibiOffsetY: 0
         property bool chibiMirrorX: false
         property bool chibiMirrorY: false
+
+        property bool reduceSnowFpsWhenUnfocused: true
+        property bool darkSnowEnabled: false
+
+        property bool visualEffectsEnabled: false
+        property string visualEffectType: "snowfall"
+        property int starfallAngle: 15
+        property bool starfallBreakOnPlayerBar: true
+        property bool visualEffectsMigrated: false
+
+        property bool albedoChibiEnabled: false
+
+        Component.onCompleted: {
+            if (albedoChibiEnabled) {
+                chibiEnabled = true
+                albedoChibiEnabled = false
+            }
+
+            if (!visualEffectsMigrated) {
+                visualEffectsEnabled = library.snowEnabled
+                visualEffectsMigrated = true
+            }
+
+            if (visualEffectType !== "snowfall" && visualEffectType !== "starfall")
+                visualEffectType = "snowfall"
+
+            if (chibiPosition !== "left" && chibiPosition !== "center" && chibiPosition !== "right")
+                chibiPosition = "right"
+        }
     }
 
     function closeFloatingSearch() {
@@ -362,6 +396,8 @@ ApplicationWindow {
         title: "Select music folder"
 
         onAccepted: {
+            console.log("KUTE_FOLDER_URL:", selectedFolder.toString())
+            console.log("KUTE_FOLDER_SCHEME:", selectedFolder.scheme)
             library.loadFolder(selectedFolder.toString())
             window.goToHome()
         }
@@ -859,7 +895,9 @@ ApplicationWindow {
         anchors.fill: parent
         z: window.anyModalOpen ? 1001 : 501
 
-        visible: library.snowEnabled && !fullscreenPlayer.opened
+        visible: window.visualEffectsEnabled
+            && window.visualEffectType === "snowfall"
+            && !fullscreenPlayer.opened
 
         barX: bottomBar.x
         barY: bottomBar.y
@@ -872,30 +910,70 @@ ApplicationWindow {
         darkSnow: window.darkSnowEnabled
     }
 
-    Connections {
-        target: library
+    StarfallRenderer {
+        id: starfallLayer
+        anchors.fill: parent
+        z: window.anyModalOpen ? 1001 : 501
 
-        function onSnowEnabledChanged() {
+        visible: window.visualEffectsEnabled
+            && window.visualEffectType === "starfall"
+            && !fullscreenPlayer.opened
+
+        barX: bottomBar.x
+        barY: bottomBar.y
+        barWidth: bottomBar.width
+        barHeight: bottomBar.height
+        barRadius: bottomBar.radius
+
+        angle: window.starfallAngle
+        breakOnBar: window.starfallBreakOnPlayerBar
+    }
+
+    Connections {
+        target: window
+
+        function onVisualEffectsEnabledChanged() {
             snowfallLayer.clearSnow()
+            starfallLayer.resetEffect()
+        }
+
+        function onVisualEffectTypeChanged() {
+            snowfallLayer.clearSnow()
+            starfallLayer.resetEffect()
         }
     }
 
     Image {
-        id: albedoChibi
-        width: window.chibiWidth
-        height: window.chibiHeight
-        anchors.right: bottomBar.right
-        anchors.rightMargin: 30 - window.chibiOffsetX
-        anchors.bottom: bottomBar.top
-        anchors.bottomMargin: -1 - window.chibiOffsetY
+        id: chibiImage
+
+        property real imageScale: Math.max(implicitWidth, implicitHeight) > 0
+            ? window.chibiSize / Math.max(implicitWidth, implicitHeight)
+            : 1
+
+        width: implicitWidth > 0 ? implicitWidth * imageScale : window.chibiSize
+        height: implicitHeight > 0 ? implicitHeight * imageScale : window.chibiSize
+
+        x: {
+            switch (window.chibiPosition) {
+            case "left":
+                return bottomBar.x + window.chibiOffsetX
+            case "center":
+                return bottomBar.x + (bottomBar.width - width) / 2 + window.chibiOffsetX
+            case "right":
+            default:
+                return bottomBar.x + bottomBar.width - width + window.chibiOffsetX
+            }
+        }
+
+        y: bottomBar.y - height + window.chibiOffsetY
 
         mirror: (window.chibiPreset === "albedo") !== window.chibiMirrorX
 
         transform: Scale {
             xScale: 1
             yScale: window.chibiMirrorY ? -1 : 1
-            origin.x: albedoChibi.width / 2
-            origin.y: albedoChibi.height / 2
+            origin.x: chibiImage.width / 2
+            origin.y: chibiImage.height / 2
         }
 
         source: {
@@ -924,14 +1002,16 @@ ApplicationWindow {
             }
         }
 
-        fillMode: Image.Stretch
+        fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: true
         z: 1001
 
-        visible: window.albedoChibiEnabled
-            && (window.chibiPreset !== "custom"
-                || window.chibiCustomSource.length > 0)
+        visible: window.chibiEnabled
+            && (
+                window.chibiPreset !== "custom"
+                || window.chibiCustomSource.length > 0
+            )
     }
 
     FullscreenPlayer {

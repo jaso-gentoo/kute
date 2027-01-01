@@ -17,8 +17,16 @@
 #include <QPointer>
 #include <QThread>
 #include <QUuid>
+#include <QByteArray>
+#include <QIODevice>
+
+#include <algorithm>
+#include <limits>
+#include <memory>
 
 #include <taglib/fileref.h>
+#include <taglib/tiostream.h>
+#include <taglib/tbytevector.h>
 #include <taglib/tag.h>
 #include <taglib/audioproperties.h>
 #include <taglib/mpegfile.h>
@@ -36,6 +44,232 @@
 
 namespace {
 
+class QFileTagLibStream : public TagLib::IOStream {
+public:
+    explicit QFileTagLibStream(const QString &path, bool writable = false)
+        : m_file(path) {
+        QString name = QFileInfo(path).fileName();
+
+        if (name.isEmpty())
+            name = QStringLiteral("audio.mp3");
+
+        m_name = name.toUtf8();
+
+        if (writable && m_file.open(QIODevice::ReadWrite)) {
+            m_writable = true;
+        } else if (!m_file.open(QIODevice::ReadOnly)) {
+            m_file.close();
+        }
+    }
+
+    TagLib::FileName name() const override {
+        return m_name.constData();
+    }
+
+    TagLib::ByteVector readBlock(size_t length) override {
+        if (!m_file.isOpen())
+            return {};
+
+        const size_t maxLength =
+            static_cast<size_t>(std::numeric_limits<unsigned int>::max());
+
+        const size_t actualLength = std::min(length, maxLength);
+        const QByteArray data = m_file.read(
+            static_cast<qint64>(actualLength)
+        );
+
+        return TagLib::ByteVector(
+            data.constData(),
+            static_cast<unsigned int>(data.size())
+        );
+    }
+
+    void writeBlock(const TagLib::ByteVector &data) override {
+        if (!ensureWritable())
+            return;
+
+        m_file.write(
+            data.data(),
+            static_cast<qint64>(data.size())
+        );
+    }
+
+    void insert(const TagLib::ByteVector &data,
+                TagLib::offset_t start,
+                size_t replace) override {
+        if (!ensureWritable())
+            return;
+
+        const qint64 oldSize = m_file.size();
+        const qint64 position = qBound<qint64>(
+            0,
+            static_cast<qint64>(start),
+            oldSize
+        );
+
+        const qint64 replaceLength = qBound<qint64>(
+            0,
+            static_cast<qint64>(replace),
+            oldSize - position
+        );
+
+        if (!m_file.seek(position + replaceLength))
+            return;
+
+        const QByteArray tail = m_file.readAll();
+
+        if (!m_file.seek(position))
+            return;
+
+        const qint64 dataSize = static_cast<qint64>(data.size());
+
+        if (m_file.write(data.data(), dataSize) != dataSize)
+            return;
+
+        if (!tail.isEmpty() && m_file.write(tail) != tail.size())
+            return;
+
+        m_file.resize(position + dataSize + tail.size());
+    }
+
+    void removeBlock(TagLib::offset_t start,
+                     size_t length) override {
+        if (!ensureWritable())
+            return;
+
+        const qint64 oldSize = m_file.size();
+        const qint64 position = qBound<qint64>(
+            0,
+            static_cast<qint64>(start),
+            oldSize
+        );
+
+        const qint64 removeLength = qBound<qint64>(
+            0,
+            static_cast<qint64>(length),
+            oldSize - position
+        );
+
+        if (!m_file.seek(position + removeLength))
+            return;
+
+        const QByteArray tail = m_file.readAll();
+
+        if (!m_file.seek(position))
+            return;
+
+        if (!tail.isEmpty() && m_file.write(tail) != tail.size())
+            return;
+
+        m_file.resize(position + tail.size());
+    }
+
+    bool readOnly() const override {
+        return !m_file.isOpen() || !m_writable;
+    }
+
+    bool isOpen() const override {
+        return m_file.isOpen();
+    }
+
+    void seek(TagLib::offset_t offset,
+              Position position = Beginning) override {
+        if (!m_file.isOpen())
+            return;
+
+        qint64 base = 0;
+
+        if (position == Current)
+            base = m_file.pos();
+        else if (position == End)
+            base = m_file.size();
+
+        const qint64 target = base + static_cast<qint64>(offset);
+
+        if (target >= 0)
+            m_file.seek(target);
+    }
+
+    void clear() override {
+        if (m_file.isOpen())
+            m_file.seek(0);
+    }
+
+    TagLib::offset_t tell() const override {
+        if (!m_file.isOpen())
+            return 0;
+
+        return static_cast<TagLib::offset_t>(m_file.pos());
+    }
+
+    TagLib::offset_t length() override {
+        if (!m_file.isOpen())
+            return 0;
+
+        return static_cast<TagLib::offset_t>(m_file.size());
+    }
+
+    void truncate(TagLib::offset_t length) override {
+        if (!ensureWritable())
+            return;
+
+        if (length >= 0)
+            m_file.resize(static_cast<qint64>(length));
+    }
+
+private:
+    bool ensureWritable() {
+        if (!m_file.isOpen())
+            return false;
+
+        if (m_writable)
+            return true;
+
+        const qint64 oldPosition = m_file.pos();
+        m_file.close();
+
+        if (m_file.open(QIODevice::ReadWrite)) {
+            m_writable = true;
+            m_file.seek(oldPosition);
+            return true;
+        }
+
+        if (m_file.open(QIODevice::ReadOnly))
+            m_file.seek(qBound<qint64>(0, oldPosition, m_file.size()));
+
+        return false;
+    }
+
+    QFile m_file;
+    QByteArray m_name;
+    bool m_writable = false;
+};
+
+class OpenedTagLibFile {
+public:
+    explicit OpenedTagLibFile(const QString &path, bool writable = false) {
+        if (QUrl(path).scheme() == QStringLiteral("content")) {
+            m_stream = std::make_unique<QFileTagLibStream>(
+                path,
+                writable
+            );
+
+            if (m_stream->isOpen())
+                m_file = TagLib::FileRef(m_stream.get());
+        } else {
+            m_file = makeFileRef(path);
+        }
+    }
+
+    TagLib::FileRef &ref() {
+        return m_file;
+    }
+
+private:
+    std::unique_ptr<QFileTagLibStream> m_stream;
+    TagLib::FileRef m_file;
+};
+
 bool unloadPlayerSource(QMediaPlayer *player, int timeoutMs = 3000) {
     if (!player)
         return false;
@@ -43,7 +277,8 @@ bool unloadPlayerSource(QMediaPlayer *player, int timeoutMs = 3000) {
     player->stop();
 
     if (player->mediaStatus() == QMediaPlayer::NoMedia &&
-        player->source().isEmpty()) {
+        player->source().isEmpty() &&
+        !player->sourceDevice()) {
         return true;
     }
 
@@ -79,6 +314,15 @@ bool unloadPlayerSource(QMediaPlayer *player, int timeoutMs = 3000) {
 
     QObject::disconnect(statusConnection);
     QObject::disconnect(timeoutConnection);
+
+    const auto devices = player->findChildren<QFile *>(
+        QStringLiteral("kuteContentSource")
+    );
+
+    for (QFile *device : devices) {
+        device->close();
+        delete device;
+    }
 
     return player->mediaStatus() == QMediaPlayer::NoMedia;
 }
@@ -139,7 +383,11 @@ void Library::extractImages(const QString &filePath,
                             QString &coverOut,
                             QString &thumbOut) const {
     const QString hash = QString::fromLatin1(
-        QCryptographicHash::hash(filePath.toUtf8(), QCryptographicHash::Md5).toHex());
+        QCryptographicHash::hash(
+            filePath.toUtf8(),
+            QCryptographicHash::Md5
+        ).toHex()
+    );
 
     const QString coverPath = coverCacheDir() + "/" + hash + ".jpg";
     const QString thumbPath = thumbCacheDir() + "/" + hash + ".png";
@@ -151,57 +399,89 @@ void Library::extractImages(const QString &filePath,
     }
 
     QByteArray data;
+
     {
         StderrSilencer silencer;
-        TagLib::FileRef f = makeFileRef(filePath);
-        if (f.isNull() || !f.file()) return;
+        OpenedTagLibFile opened(filePath);
+        TagLib::FileRef &f = opened.ref();
+
+        if (f.isNull() || !f.file())
+            return;
 
         TagLib::File *file = f.file();
 
-        if (auto *mpeg = dynamic_cast<TagLib::MPEG::File*>(file)) {
+        if (auto *mpeg = dynamic_cast<TagLib::MPEG::File *>(file)) {
             if (auto *tag = mpeg->ID3v2Tag()) {
                 const auto list = tag->frameList("APIC");
+
                 if (!list.isEmpty()) {
-                    if (auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(list.front())) {
-                        data = QByteArray(pic->picture().data(), pic->picture().size());
+                    if (auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame *>(list.front())) {
+                        data = QByteArray(
+                            pic->picture().data(),
+                            pic->picture().size()
+                        );
                     }
                 }
             }
-        } else if (auto *flac = dynamic_cast<TagLib::FLAC::File*>(file)) {
+        } else if (auto *flac = dynamic_cast<TagLib::FLAC::File *>(file)) {
             const auto pics = flac->pictureList();
+
             if (!pics.isEmpty()) {
                 const auto *pic = pics.front();
-                data = QByteArray(pic->data().data(), pic->data().size());
+                data = QByteArray(
+                    pic->data().data(),
+                    pic->data().size()
+                );
             }
-        } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File*>(file)) {
+        } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File *>(file)) {
             if (mp4->tag()) {
-                const auto covers = mp4->tag()->item("covr").toCoverArtList();
+                const auto covers =
+                    mp4->tag()->item("covr").toCoverArtList();
 
                 if (!covers.isEmpty()) {
                     const auto &pic = covers.front();
-                    data = QByteArray(pic.data().data(), pic.data().size());
+                    data = QByteArray(
+                        pic.data().data(),
+                        pic.data().size()
+                    );
                 }
             }
         }
     }
 
-    if (data.isEmpty()) return;
+    if (data.isEmpty())
+        return;
 
     QImage src;
-    if (!src.loadFromData(data)) return;
+    if (!src.loadFromData(data))
+        return;
 
     if (!QFile::exists(coverPath)) {
         QImage cover = (src.width() > 500 || src.height() > 500)
-            ? src.scaled(500, 500, Qt::KeepAspectRatio, Qt::SmoothTransformation)
+            ? src.scaled(
+                500,
+                500,
+                Qt::KeepAspectRatio,
+                Qt::SmoothTransformation
+            )
             : src;
-        if (cover.save(coverPath, "JPEG", 88)) coverOut = coverPath;
+
+        if (cover.save(coverPath, "JPEG", 88))
+            coverOut = coverPath;
     } else {
         coverOut = coverPath;
     }
 
     if (!QFile::exists(thumbPath)) {
         const int sz = 256;
-        QImage t = src.scaled(sz, sz, Qt::KeepAspectRatioByExpanding, Qt::SmoothTransformation);
+
+        QImage t = src.scaled(
+            sz,
+            sz,
+            Qt::KeepAspectRatioByExpanding,
+            Qt::SmoothTransformation
+        );
+
         const int x = (t.width() - sz) / 2;
         const int y = (t.height() - sz) / 2;
         t = t.copy(x, y, sz, sz);
@@ -212,13 +492,15 @@ void Library::extractImages(const QString &filePath,
         QPainter p(&rounded);
         p.setRenderHint(QPainter::Antialiasing, true);
         p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
         QPainterPath path;
         path.addRoundedRect(0, 0, sz, sz, 44, 44);
         p.setClipPath(path);
         p.drawImage(0, 0, t);
         p.end();
 
-        if (rounded.save(thumbPath, "PNG")) thumbOut = thumbPath;
+        if (rounded.save(thumbPath, "PNG"))
+            thumbOut = thumbPath;
     } else {
         thumbOut = thumbPath;
     }
@@ -230,79 +512,109 @@ QString Library::metaCachePath() const {
 
 void Library::loadMetaCache() {
     m_metaCache.clear();
+
     QFile f(metaCachePath());
-    if (!f.open(QIODevice::ReadOnly)) return;
+    if (!f.open(QIODevice::ReadOnly))
+        return;
 
     QJsonParseError err;
     const QJsonDocument doc = QJsonDocument::fromJson(f.readAll(), &err);
-    if (err.error != QJsonParseError::NoError || !doc.isObject()) return;
+
+    if (err.error != QJsonParseError::NoError || !doc.isObject())
+        return;
 
     const QJsonObject files = doc.object().value("files").toObject();
+
     for (auto it = files.begin(); it != files.end(); ++it) {
         const QJsonObject o = it.value().toObject();
+
         CachedMeta c;
-        c.mtime      = qint64(o.value("mtime").toDouble());
-        c.size       = qint64(o.value("size").toDouble());
-        c.title      = o.value("title").toString();
-        c.artist     = o.value("artist").toString();
-        c.album      = o.value("album").toString();
+        c.mtime = qint64(o.value("mtime").toDouble());
+        c.size = qint64(o.value("size").toDouble());
+        c.title = o.value("title").toString();
+        c.artist = o.value("artist").toString();
+        c.album = o.value("album").toString();
         c.durationMs = qint64(o.value("durationMs").toDouble());
-        c.bitrate    = o.value("bitrate").toInt();
+        c.bitrate = o.value("bitrate").toInt();
         c.sampleRate = o.value("sampleRate").toInt();
-        c.channels   = o.value("channels").toInt();
-        c.year       = o.value("year").toInt();
+        c.channels = o.value("channels").toInt();
+        c.year = o.value("year").toInt();
+
         m_metaCache.insert(it.key(), c);
     }
 }
 
 void Library::saveMetaCache() {
-    if (!m_metaCacheDirty) return;
+    if (!m_metaCacheDirty)
+        return;
+
     m_metaCacheDirty = false;
+
     QJsonObject files;
+
     for (auto it = m_metaCache.begin(); it != m_metaCache.end(); ++it) {
         QJsonObject o;
-        o["mtime"]      = double(it->mtime);
-        o["size"]       = double(it->size);
-        o["title"]      = it->title;
-        o["artist"]     = it->artist;
-        o["album"]      = it->album;
+        o["mtime"] = double(it->mtime);
+        o["size"] = double(it->size);
+        o["title"] = it->title;
+        o["artist"] = it->artist;
+        o["album"] = it->album;
         o["durationMs"] = double(it->durationMs);
-        o["bitrate"]    = it->bitrate;
+        o["bitrate"] = it->bitrate;
         o["sampleRate"] = it->sampleRate;
-        o["channels"]   = it->channels;
-        o["year"]       = it->year;
+        o["channels"] = it->channels;
+        o["year"] = it->year;
+
         files[it.key()] = o;
     }
+
     QJsonObject root;
     root["version"] = 1;
-    root["files"]   = files;
+    root["files"] = files;
 
     QDir().mkpath(QFileInfo(metaCachePath()).absolutePath());
+
     QFile f(metaCachePath());
+
     if (f.open(QIODevice::WriteOnly)) {
         f.write(QJsonDocument(root).toJson(QJsonDocument::Compact));
     }
 }
 
 void Library::scheduleMetaCacheSave() {
-    if (m_metaSaveTimer) m_metaSaveTimer->start();
+    if (m_metaSaveTimer)
+        m_metaSaveTimer->start();
 }
 
 void Library::updateFolderWatcher() {
-    if (!m_folderWatcher) return;
+    if (!m_folderWatcher)
+        return;
 
     const QStringList oldDirs = m_folderWatcher->directories();
-    if (!oldDirs.isEmpty()) m_folderWatcher->removePaths(oldDirs);
 
-    if (m_folder.isEmpty() || !QDir(m_folder).exists()) return;
+    if (!oldDirs.isEmpty())
+        m_folderWatcher->removePaths(oldDirs);
+
+    if (QUrl(m_folder).scheme() == QStringLiteral("content"))
+        return;
+
+    if (m_folder.isEmpty() || !QDir(m_folder).exists())
+        return;
 
     QStringList dirs;
     dirs.append(m_folder);
-    QDirIterator dit(m_folder, QDir::Dirs | QDir::NoDotAndDotDot,
-                     QDirIterator::Subdirectories);
-    while (dit.hasNext()) dirs.append(dit.next());
 
-    if (!dirs.isEmpty()) m_folderWatcher->addPaths(dirs);
+    QDirIterator dit(
+        m_folder,
+        QDir::Dirs | QDir::NoDotAndDotDot,
+        QDirIterator::Subdirectories
+    );
+
+    while (dit.hasNext())
+        dirs.append(dit.next());
+
+    if (!dirs.isEmpty())
+        m_folderWatcher->addPaths(dirs);
 }
 
 Track Library::loadOrParseTrack(const QString &path) {
@@ -310,61 +622,91 @@ Track Library::loadOrParseTrack(const QString &path) {
     t.path = path;
 
     const QFileInfo info(path);
+
     t.fileSize = info.size();
-    t.format   = info.suffix().toUpper();
+    t.format = info.suffix().toUpper();
+
     const qint64 mtime = info.lastModified().toMSecsSinceEpoch();
 
     auto it = m_metaCache.find(path);
-    if (it != m_metaCache.end() && it->mtime == mtime && it->size == t.fileSize) {
+
+    if (it != m_metaCache.end() &&
+        it->mtime == mtime &&
+        it->size == t.fileSize) {
         const CachedMeta &c = it.value();
-        t.title      = c.title;
-        t.artist     = c.artist;
-        t.album      = c.album;
+
+        t.title = c.title;
+        t.artist = c.artist;
+        t.album = c.album;
         t.durationMs = c.durationMs;
-        t.bitrate    = c.bitrate;
+        t.bitrate = c.bitrate;
         t.sampleRate = c.sampleRate;
-        t.channels   = c.channels;
-        t.year       = c.year;
+        t.channels = c.channels;
+        t.year = c.year;
+
         extractImages(path, t.cover, t.thumb);
         return t;
     }
 
     {
         StderrSilencer silencer;
-        TagLib::FileRef f = makeFileRef(path);
+
+        OpenedTagLibFile opened(path);
+        TagLib::FileRef &f = opened.ref();
+
         if (!f.isNull() && f.tag()) {
             TagLib::Tag *tag = f.tag();
-            const QString tagTitle  = QString::fromUtf8(tag->title().to8Bit(true).c_str());
-            const QString tagArtist = QString::fromUtf8(tag->artist().to8Bit(true).c_str());
-            const QString tagAlbum  = QString::fromUtf8(tag->album().to8Bit(true).c_str());
-            t.title  = tagTitle.isEmpty()  ? info.completeBaseName() : tagTitle.trimmed();
-            t.artist = tagArtist.isEmpty() ? QStringLiteral("Unknown Artist") : tagArtist.trimmed();
-            t.album  = tagAlbum.isEmpty()  ? QStringLiteral("Unknown Album")  : tagAlbum.trimmed();
-            t.year   = tag->year();
+
+            const QString tagTitle =
+                QString::fromUtf8(tag->title().to8Bit(true).c_str());
+
+            const QString tagArtist =
+                QString::fromUtf8(tag->artist().to8Bit(true).c_str());
+
+            const QString tagAlbum =
+                QString::fromUtf8(tag->album().to8Bit(true).c_str());
+
+            t.title = tagTitle.isEmpty()
+                ? info.completeBaseName()
+                : tagTitle.trimmed();
+
+            t.artist = tagArtist.isEmpty()
+                ? QStringLiteral("Unknown Artist")
+                : tagArtist.trimmed();
+
+            t.album = tagAlbum.isEmpty()
+                ? QStringLiteral("Unknown Album")
+                : tagAlbum.trimmed();
+
+            t.year = tag->year();
+
             if (f.audioProperties()) {
-                t.durationMs = f.audioProperties()->lengthInMilliseconds();
-                t.bitrate    = f.audioProperties()->bitrate();
+                t.durationMs =
+                    f.audioProperties()->lengthInMilliseconds();
+
+                t.bitrate = f.audioProperties()->bitrate();
                 t.sampleRate = f.audioProperties()->sampleRate();
-                t.channels   = f.audioProperties()->channels();
+                t.channels = f.audioProperties()->channels();
             }
         } else {
-            t.title  = info.completeBaseName();
+            t.title = info.completeBaseName();
             t.artist = QStringLiteral("Unknown Artist");
-            t.album  = QStringLiteral("Unknown Album");
+            t.album = QStringLiteral("Unknown Album");
         }
     }
 
     CachedMeta c;
-    c.mtime      = mtime;
-    c.size       = t.fileSize;
-    c.title      = t.title;
-    c.artist     = t.artist;
-    c.album      = t.album;
+    c.mtime = mtime;
+    c.size = t.fileSize;
+    c.title = t.title;
+    c.artist = t.artist;
+    c.album = t.album;
     c.durationMs = t.durationMs;
-    c.bitrate    = t.bitrate;
+    c.bitrate = t.bitrate;
     c.sampleRate = t.sampleRate;
-    c.channels   = t.channels;
-    c.year       = t.year;
+    c.channels = t.channels;
+    c.year = t.year;
+
     m_metaCache.insert(path, c);
     m_metaCacheDirty = true;
     scheduleMetaCacheSave();
@@ -375,8 +717,12 @@ Track Library::loadOrParseTrack(const QString &path) {
 
 void Library::loadFolder(const QString &path) {
     QString localPath = path;
-    if (localPath.startsWith("file://")) localPath = QUrl(localPath).toLocalFile();
-    if (localPath.isEmpty() || !QDir(localPath).exists()) return;
+
+    if (localPath.startsWith("file://"))
+        localPath = QUrl(localPath).toLocalFile();
+
+    if (localPath.isEmpty() || !QDir(localPath).exists())
+        return;
 
     const QStringList filters = {
         "*.mp3", "*.flac", "*.ogg", "*.opus",
@@ -384,7 +730,13 @@ void Library::loadFolder(const QString &path) {
     };
 
     m_allTracks.clear();
-    QDirIterator it(localPath, filters, QDir::Files, QDirIterator::Subdirectories);
+
+    QDirIterator it(
+        localPath,
+        filters,
+        QDir::Files,
+        QDirIterator::Subdirectories
+    );
 
     while (it.hasNext()) {
         const QString filePath = it.next();
@@ -394,23 +746,29 @@ void Library::loadFolder(const QString &path) {
     m_player->stop();
     m_pendingPlay = false;
     m_playRetries = 0;
+
     m_folder = localPath;
     m_currentIndex = -1;
     m_currentTrack = Track();
     m_intentPlaying = false;
+
     m_filterArtist.clear();
     m_filterAlbum.clear();
     m_filterText.clear();
     m_searchQuery.clear();
+
     m_editMode = false;
     m_showOnlyLiked = false;
 
     const bool hadActivePlaylist = !m_activePlaylistId.isEmpty();
+
     m_playlists.clear();
     m_activePlaylistId.clear();
     m_playbackPlaylistId.clear();
     m_playlistTracks.clear();
-    if (m_playlistsProxy) m_playlistsProxy->setFilterFixedString(QString());
+
+    if (m_playlistsProxy)
+        m_playlistsProxy->setFilterFixedString(QString());
 
     migrateLegacyPlaylists();
     migrateLegacyPlaylistOrder();
@@ -418,6 +776,7 @@ void Library::loadFolder(const QString &path) {
 
     m_likedPaths.clear();
     loadLiked();
+
     m_likedRevision++;
     emit likedChanged();
 
@@ -429,9 +788,11 @@ void Library::loadFolder(const QString &path) {
     rebuildArtists();
     rebuildAlbums();
     sortAndApply(false);
+
     m_searchResults.clear();
 
-    if (hadActivePlaylist) emit activePlaylistChanged();
+    if (hadActivePlaylist)
+        emit activePlaylistChanged();
 
     m_settings->setValue("library/folder", localPath);
 
@@ -446,22 +807,35 @@ void Library::loadFolder(const QString &path) {
     emit searchQueryChanged();
     emit editModeChanged();
     emit showOnlyLikedChanged();
+
     schedulePresence();
 }
 
-void Library::applyFileRename(const QString &oldPath, const QString &newPath) {
+void Library::applyFileRename(const QString &oldPath,
+                              const QString &newPath) {
     bool customChanged = false;
-    for (QString &p : m_customOrder) {
-        if (p == oldPath) { p = newPath; customChanged = true; }
-    }
-    if (customChanged) savePlaylistOrderNow();
 
-    bool playlistsDirty = false;
-    for (Playlist &pl : m_playlists) {
-        for (QString &t : pl.tracks) {
-            if (t == oldPath) { t = newPath; playlistsDirty = true; }
+    for (QString &p : m_customOrder) {
+        if (p == oldPath) {
+            p = newPath;
+            customChanged = true;
         }
     }
+
+    if (customChanged)
+        savePlaylistOrderNow();
+
+    bool playlistsDirty = false;
+
+    for (Playlist &pl : m_playlists) {
+        for (QString &t : pl.tracks) {
+            if (t == oldPath) {
+                t = newPath;
+                playlistsDirty = true;
+            }
+        }
+    }
+
     if (playlistsDirty) {
         savePlaylists();
         refreshPlaylistModel();
@@ -472,31 +846,46 @@ void Library::applyFileRename(const QString &oldPath, const QString &newPath) {
         m_likedPaths.remove(oldPath);
         m_likedPaths.insert(newPath);
         m_likedRevision++;
+
         emit likedChanged();
-        if (m_likedSaveTimer) m_likedSaveTimer->start();
+
+        if (m_likedSaveTimer)
+            m_likedSaveTimer->start();
     }
 
     auto metaIt = m_metaCache.find(oldPath);
+
     if (metaIt != m_metaCache.end()) {
         CachedMeta c = metaIt.value();
         m_metaCache.erase(metaIt);
         m_metaCache.insert(newPath, c);
+
         m_metaCacheDirty = true;
         scheduleMetaCacheSave();
     }
 
     auto offsetIt = m_lrcOffsets.find(oldPath);
+
     if (offsetIt != m_lrcOffsets.end()) {
         const double off = offsetIt.value();
+
         m_lrcOffsets.remove(oldPath);
         m_lrcOffsets.insert(newPath, off);
+
         m_offsetRevision++;
         emit offsetRevisionChanged();
-        if (m_offsetSaveTimer) m_offsetSaveTimer->start();
+
+        if (m_offsetSaveTimer)
+            m_offsetSaveTimer->start();
     }
 
     const QString oldHash = QString::fromLatin1(
-        QCryptographicHash::hash(oldPath.toUtf8(), QCryptographicHash::Md5).toHex());
+        QCryptographicHash::hash(
+            oldPath.toUtf8(),
+            QCryptographicHash::Md5
+        ).toHex()
+    );
+
     QFile::remove(coverCacheDir() + "/" + oldHash + ".jpg");
     QFile::remove(thumbCacheDir() + "/" + oldHash + ".png");
 
@@ -505,6 +894,7 @@ void Library::applyFileRename(const QString &oldPath, const QString &newPath) {
             t.path = newPath;
             t.cover.clear();
             t.thumb.clear();
+
             extractImages(newPath, t.cover, t.thumb);
             break;
         }
@@ -514,10 +904,16 @@ void Library::applyFileRename(const QString &oldPath, const QString &newPath) {
         m_currentTrack.path = newPath;
         m_currentTrack.cover.clear();
         m_currentTrack.thumb.clear();
-        extractImages(newPath, m_currentTrack.cover, m_currentTrack.thumb);
+
+        extractImages(
+            newPath,
+            m_currentTrack.cover,
+            m_currentTrack.thumb
+        );
     }
 
-    if (!m_activePlaylistId.isEmpty()) rebuildPlaylistTracks();
+    if (!m_activePlaylistId.isEmpty())
+        rebuildPlaylistTracks();
 
     m_coverVersion++;
     emit coverVersionChanged();
@@ -530,13 +926,17 @@ bool Library::saveMetadata(int index,
                            const QString &album,
                            const QString &coverSourcePath,
                            const QString &newFileName) {
-    if (index < 0 || index >= m_tracks.count()) return false;
+    if (index < 0 || index >= m_tracks.count())
+        return false;
 
     const Track *oldPtr = m_tracks.at(index);
-    if (!oldPtr) return false;
+
+    if (!oldPtr)
+        return false;
 
     const Track old = *oldPtr;
     QString path = old.path;
+
     const bool wasCurrent = (index == m_currentIndex);
     const bool wasPlaying = isPlaying();
     const qint64 savedPos = wasCurrent ? m_player->position() : 0;
@@ -563,6 +963,7 @@ bool Library::saveMetadata(int index,
 
             if (!newName.contains(QChar(0x2E))) {
                 const QString suffix = QFileInfo(path).suffix();
+
                 if (!suffix.isEmpty())
                     newName += "." + suffix;
             }
@@ -602,6 +1003,7 @@ bool Library::saveMetadata(int index,
 
             Track copy = old;
             copy.path = path;
+
             m_tracks.updateTrack(index, copy);
         }
     }
@@ -626,7 +1028,8 @@ bool Library::saveMetadata(int index,
     {
         StderrSilencer silencer;
 
-        TagLib::FileRef fr = makeFileRef(path);
+        OpenedTagLibFile opened(path, true);
+        TagLib::FileRef &fr = opened.ref();
 
         if (fr.isNull() || !fr.file()) {
             qWarning() << "saveMetadata: cannot open file" << path;
@@ -639,7 +1042,7 @@ bool Library::saveMetadata(int index,
 
         TagLib::File *file = fr.file();
 
-        if (auto *mpeg = dynamic_cast<TagLib::MPEG::File*>(file)) {
+        if (auto *mpeg = dynamic_cast<TagLib::MPEG::File *>(file)) {
             TagLib::ID3v2::Tag *tag = mpeg->ID3v2Tag(true);
 
             if (!title.isEmpty())
@@ -665,14 +1068,20 @@ bool Library::saveMetadata(int index,
 
                     tag->removeFrames("APIC");
 
-                    auto *frame = new TagLib::ID3v2::AttachedPictureFrame;
+                    auto *frame =
+                        new TagLib::ID3v2::AttachedPictureFrame;
 
                     frame->setMimeType(mime.toStdString());
+
                     frame->setType(
                         TagLib::ID3v2::AttachedPictureFrame::FrontCover
                     );
+
                     frame->setPicture(
-                        TagLib::ByteVector(data.constData(), data.size())
+                        TagLib::ByteVector(
+                            data.constData(),
+                            static_cast<unsigned int>(data.size())
+                        )
                     );
 
                     tag->addFrame(frame);
@@ -680,7 +1089,7 @@ bool Library::saveMetadata(int index,
             }
 
             ok = mpeg->save();
-        } else if (auto *flac = dynamic_cast<TagLib::FLAC::File*>(file)) {
+        } else if (auto *flac = dynamic_cast<TagLib::FLAC::File *>(file)) {
             if (flac->tag()) {
                 if (!title.isEmpty())
                     flac->tag()->setTitle(toTaglib(title));
@@ -708,8 +1117,12 @@ bool Library::saveMetadata(int index,
 
                     pic->setMimeType(mime.toStdString());
                     pic->setType(TagLib::FLAC::Picture::FrontCover);
+
                     pic->setData(
-                        TagLib::ByteVector(data.constData(), data.size())
+                        TagLib::ByteVector(
+                            data.constData(),
+                            static_cast<unsigned int>(data.size())
+                        )
                     );
 
                     flac->addPicture(pic);
@@ -717,7 +1130,7 @@ bool Library::saveMetadata(int index,
             }
 
             ok = flac->save();
-        } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File*>(file)) {
+        } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File *>(file)) {
             TagLib::MP4::Tag *tag = mp4->tag();
 
             if (!tag) {
@@ -752,10 +1165,14 @@ bool Library::saveMetadata(int index,
                         format = TagLib::MP4::CoverArt::BMP;
 
                     TagLib::MP4::CoverArtList covers;
+
                     covers.append(
                         TagLib::MP4::CoverArt(
                             format,
-                            TagLib::ByteVector(data.constData(), data.size())
+                            TagLib::ByteVector(
+                                data.constData(),
+                                static_cast<unsigned int>(data.size())
+                            )
                         )
                     );
 
@@ -880,6 +1297,7 @@ QString Library::createSquareCover(const QString &sourcePath,
                                    qreal top,
                                    qreal size) {
     const QString normalizedPath = normalizeLocalPath(sourcePath);
+
     if (normalizedPath.isEmpty())
         return QString();
 
@@ -924,6 +1342,7 @@ void Library::createSquareCoverAsync(const QString &sourcePath,
             if (!self) {
                 if (!result.isEmpty())
                     QFile::remove(result);
+
                 return;
             }
 
@@ -950,16 +1369,19 @@ void Library::createSquareCoverAsync(const QString &sourcePath,
 
 void Library::discardSquareCover(const QString &path) {
     const QString normalizedPath = normalizeLocalPath(path);
+
     if (normalizedPath.isEmpty())
         return;
 
     const QFileInfo info(normalizedPath);
+
     if (!info.exists() || !info.isFile() || info.isSymLink())
         return;
 
-    if (!info.fileName().startsWith("crop-selection-")
-            || info.suffix().compare("png", Qt::CaseInsensitive) != 0)
+    if (!info.fileName().startsWith("crop-selection-") ||
+        info.suffix().compare("png", Qt::CaseInsensitive) != 0) {
         return;
+    }
 
     const QString cacheDirectory =
         QDir::cleanPath(QFileInfo(coverCacheDir()).absoluteFilePath());
@@ -974,7 +1396,9 @@ void Library::discardSquareCover(const QString &path) {
 }
 
 bool Library::removeCurrentCover() {
-    if (m_currentTrack.path.isEmpty()) return false;
+    if (m_currentTrack.path.isEmpty())
+        return false;
+
     const QString path = m_currentTrack.path;
 
     const bool wasPlaying = isPlaying();
@@ -990,21 +1414,25 @@ bool Library::removeCurrentCover() {
     m_pendingPlay = false;
 
     bool ok = false;
+
     {
         StderrSilencer silencer;
-        TagLib::FileRef fr = makeFileRef(path);
+
+        OpenedTagLibFile opened(path, true);
+        TagLib::FileRef &fr = opened.ref();
+
         if (!fr.isNull() && fr.file()) {
             TagLib::File *file = fr.file();
 
-            if (auto *mpeg = dynamic_cast<TagLib::MPEG::File*>(file)) {
+            if (auto *mpeg = dynamic_cast<TagLib::MPEG::File *>(file)) {
                 if (auto *tag = mpeg->ID3v2Tag()) {
                     tag->removeFrames("APIC");
                     ok = mpeg->save();
                 }
-            } else if (auto *flac = dynamic_cast<TagLib::FLAC::File*>(file)) {
+            } else if (auto *flac = dynamic_cast<TagLib::FLAC::File *>(file)) {
                 flac->removePictures();
                 ok = flac->save();
-            } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File*>(file)) {
+            } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File *>(file)) {
                 if (auto *tag = mp4->tag()) {
                     tag->removeItem("covr");
                     ok = mp4->save();
@@ -1020,7 +1448,12 @@ bool Library::removeCurrentCover() {
     }
 
     const QString hash = QString::fromLatin1(
-        QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Md5).toHex());
+        QCryptographicHash::hash(
+            path.toUtf8(),
+            QCryptographicHash::Md5
+        ).toHex()
+    );
+
     QFile::remove(coverCacheDir() + "/" + hash + ".jpg");
     QFile::remove(thumbCacheDir() + "/" + hash + ".png");
 
@@ -1034,10 +1467,12 @@ bool Library::removeCurrentCover() {
 
     for (int i = 0; i < m_tracks.count(); ++i) {
         const Track *tt = m_tracks.at(i);
+
         if (tt && tt->path == path) {
             Track copy = *tt;
             copy.cover.clear();
             copy.thumb.clear();
+
             m_tracks.updateTrack(i, copy);
             break;
         }
@@ -1046,7 +1481,8 @@ bool Library::removeCurrentCover() {
     m_currentTrack.cover.clear();
     m_currentTrack.thumb.clear();
 
-    if (!m_activePlaylistId.isEmpty()) rebuildPlaylistTracks();
+    if (!m_activePlaylistId.isEmpty())
+        rebuildPlaylistTracks();
 
     m_coverVersion++;
     emit coverVersionChanged();
@@ -1057,39 +1493,57 @@ bool Library::removeCurrentCover() {
 }
 
 bool Library::saveCoverTo(const QString &destPath) {
-    if (m_currentTrack.path.isEmpty()) return false;
+    if (m_currentTrack.path.isEmpty())
+        return false;
 
     QString local = normalizeLocalPath(destPath);
-    if (local.isEmpty()) return false;
+
+    if (local.isEmpty())
+        return false;
 
     QByteArray data;
+
     {
         StderrSilencer silencer;
-        TagLib::FileRef f = makeFileRef(m_currentTrack.path);
+
+        OpenedTagLibFile opened(m_currentTrack.path);
+        TagLib::FileRef &f = opened.ref();
+
         if (!f.isNull() && f.file()) {
             TagLib::File *file = f.file();
 
-            if (auto *mpeg = dynamic_cast<TagLib::MPEG::File*>(file)) {
+            if (auto *mpeg = dynamic_cast<TagLib::MPEG::File *>(file)) {
                 if (auto *tag = mpeg->ID3v2Tag()) {
                     const auto list = tag->frameList("APIC");
+
                     if (!list.isEmpty()) {
-                        if (auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame*>(list.front()))
-                            data = QByteArray(pic->picture().data(), pic->picture().size());
+                        if (auto *pic = dynamic_cast<TagLib::ID3v2::AttachedPictureFrame *>(list.front())) {
+                            data = QByteArray(
+                                pic->picture().data(),
+                                pic->picture().size()
+                            );
+                        }
                     }
                 }
-            } else if (auto *flac = dynamic_cast<TagLib::FLAC::File*>(file)) {
+            } else if (auto *flac = dynamic_cast<TagLib::FLAC::File *>(file)) {
                 const auto pics = flac->pictureList();
+
                 if (!pics.isEmpty()) {
                     const auto *pic = pics.front();
-                    data = QByteArray(pic->data().data(), pic->data().size());
+
+                    data = QByteArray(
+                        pic->data().data(),
+                        pic->data().size()
+                    );
                 }
-            } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File*>(file)) {
+            } else if (auto *mp4 = dynamic_cast<TagLib::MP4::File *>(file)) {
                 if (mp4->tag()) {
                     const auto covers =
                         mp4->tag()->item("covr").toCoverArtList();
 
                     if (!covers.isEmpty()) {
                         const auto &pic = covers.front();
+
                         data = QByteArray(
                             pic.data().data(),
                             pic.data().size()
@@ -1100,57 +1554,93 @@ bool Library::saveCoverTo(const QString &destPath) {
         }
     }
 
-    if (data.isEmpty()) return false;
-    if (QFile::exists(local)) QFile::remove(local);
+    if (data.isEmpty())
+        return false;
+
+    if (QFile::exists(local))
+        QFile::remove(local);
 
     QFile out(local);
-    if (!out.open(QIODevice::WriteOnly)) return false;
+
+    if (!out.open(QIODevice::WriteOnly))
+        return false;
+
     out.write(data);
     return true;
 }
 
 QString Library::readTextFromTags(const QString &path) const {
     StderrSilencer silencer;
-    TagLib::FileRef fr = makeFileRef(path);
-    if (fr.isNull() || !fr.file()) return QString();
+
+    OpenedTagLibFile opened(path);
+    TagLib::FileRef &fr = opened.ref();
+
+    if (fr.isNull() || !fr.file())
+        return QString();
 
     TagLib::File *file = fr.file();
 
-    if (auto *mpeg = dynamic_cast<TagLib::MPEG::File*>(file)) {
+    if (auto *mpeg = dynamic_cast<TagLib::MPEG::File *>(file)) {
         if (auto *tag = mpeg->ID3v2Tag()) {
             const auto usltList = tag->frameList("USLT");
+
             if (!usltList.isEmpty()) {
-                if (auto *frame = dynamic_cast<TagLib::ID3v2::UnsynchronizedLyricsFrame*>(usltList.front())) {
-                    const QString s = QString::fromUtf8(frame->text().to8Bit(true).c_str());
-                    if (!s.trimmed().isEmpty()) return s;
+                if (auto *frame = dynamic_cast<TagLib::ID3v2::UnsynchronizedLyricsFrame *>(usltList.front())) {
+                    const QString s = QString::fromUtf8(
+                        frame->text().to8Bit(true).c_str()
+                    );
+
+                    if (!s.trimmed().isEmpty())
+                        return s;
                 }
             }
 
             const auto txxxList = tag->frameList("TXXX");
+
             for (const auto &f : txxxList) {
-                if (auto *frame = dynamic_cast<TagLib::ID3v2::UserTextIdentificationFrame*>(f)) {
-                    const QString desc = QString::fromUtf8(frame->description().to8Bit(true).c_str()).toLower();
+                if (auto *frame = dynamic_cast<TagLib::ID3v2::UserTextIdentificationFrame *>(f)) {
+                    const QString desc = QString::fromUtf8(
+                        frame->description().to8Bit(true).c_str()
+                    ).toLower();
+
                     if (desc.contains("lyric") || desc.contains("text")) {
                         const auto fields = frame->fieldList();
+
                         for (const auto &field : fields) {
-                            const QString s = QString::fromUtf8(field.to8Bit(true).c_str());
-                            if (s.trimmed().isEmpty()) continue;
-                            if (s.toLower() == desc) continue;
-                            if (s.contains('\n') || s.length() > 60) return s;
+                            const QString s = QString::fromUtf8(
+                                field.to8Bit(true).c_str()
+                            );
+
+                            if (s.trimmed().isEmpty())
+                                continue;
+
+                            if (s.toLower() == desc)
+                                continue;
+
+                            if (s.contains('\n') || s.length() > 60)
+                                return s;
                         }
                     }
                 }
             }
         }
-    } else if (auto *flac = dynamic_cast<TagLib::FLAC::File*>(file)) {
+    } else if (auto *flac = dynamic_cast<TagLib::FLAC::File *>(file)) {
         if (auto *xc = flac->xiphComment()) {
             const auto map = xc->fieldListMap();
+
             for (auto it = map.begin(); it != map.end(); ++it) {
-                const QString key = QString::fromUtf8(it->first.to8Bit(true).c_str()).toLower();
+                const QString key = QString::fromUtf8(
+                    it->first.to8Bit(true).c_str()
+                ).toLower();
+
                 if (key.contains("lyric") || key == "text") {
                     if (!it->second.isEmpty()) {
-                        const QString s = QString::fromUtf8(it->second.front().to8Bit(true).c_str());
-                        if (!s.trimmed().isEmpty()) return s;
+                        const QString s = QString::fromUtf8(
+                            it->second.front().to8Bit(true).c_str()
+                        );
+
+                        if (!s.trimmed().isEmpty())
+                            return s;
                     }
                 }
             }
@@ -1160,7 +1650,8 @@ QString Library::readTextFromTags(const QString &path) const {
     return QString();
 }
 
-bool Library::writeTextToTags(const QString &path, const QString &content) {
+bool Library::writeTextToTags(const QString &path,
+                              const QString &content) {
     const bool isCurrentTrack = (path == m_currentTrack.path);
     const bool wasPlaying = isCurrentTrack && isPlaying();
     const qint64 savedPos = isCurrentTrack ? m_player->position() : 0;
@@ -1177,31 +1668,40 @@ bool Library::writeTextToTags(const QString &path, const QString &content) {
     }
 
     bool ok = false;
+
     {
         StderrSilencer silencer;
-        TagLib::FileRef fr = makeFileRef(path);
+
+        OpenedTagLibFile opened(path, true);
+        TagLib::FileRef &fr = opened.ref();
+
         if (!fr.isNull() && fr.file()) {
             TagLib::File *file = fr.file();
 
-            if (auto *mpeg = dynamic_cast<TagLib::MPEG::File*>(file)) {
+            if (auto *mpeg = dynamic_cast<TagLib::MPEG::File *>(file)) {
                 TagLib::ID3v2::Tag *tag = mpeg->ID3v2Tag(true);
+
                 if (tag) {
                     tag->removeFrames("USLT");
                     tag->removeFrames("TXXX");
 
                     if (!content.trimmed().isEmpty()) {
-                        auto *frame = new TagLib::ID3v2::UnsynchronizedLyricsFrame;
+                        auto *frame =
+                            new TagLib::ID3v2::UnsynchronizedLyricsFrame;
+
                         frame->setLanguage("eng");
                         frame->setDescription("");
                         frame->setText(toTaglib(content));
+
                         tag->addFrame(frame);
                     }
 
                     ok = mpeg->save();
                 }
-            } else if (auto *flac = dynamic_cast<TagLib::FLAC::File*>(file)) {
+            } else if (auto *flac = dynamic_cast<TagLib::FLAC::File *>(file)) {
                 if (flac->xiphComment()) {
                     auto *xc = flac->xiphComment();
+
                     xc->removeFields("LYRICS");
                     xc->removeFields("UNSYNCEDLYRICS");
                     xc->removeFields("TEXT");
@@ -1214,62 +1714,88 @@ bool Library::writeTextToTags(const QString &path, const QString &content) {
                 }
             } else {
                 TagLib::Tag *tag = file->tag();
+
                 if (tag) {
-                    if (content.trimmed().isEmpty()) {
+                    if (content.trimmed().isEmpty())
                         tag->setComment("");
-                    } else {
+                    else
                         tag->setComment(toTaglib(content));
-                    }
+
                     ok = file->save();
                 }
             }
         }
     }
 
-    if (isCurrentTrack) restorePlayer(path, savedPos, wasPlaying);
+    if (isCurrentTrack)
+        restorePlayer(path, savedPos, wasPlaying);
 
-    if (!ok) qWarning() << "writeTextToTags: TagLib save() failed for" << path;
+    if (!ok)
+        qWarning() << "writeTextToTags: TagLib save() failed for" << path;
 
     return ok;
 }
 
 QString Library::loadTrackText(int index, bool preferLrc) {
-    if (index < 0 || index >= m_tracks.count()) return QString();
+    if (index < 0 || index >= m_tracks.count())
+        return QString();
+
     const Track *t = m_tracks.at(index);
-    if (!t) return QString();
+
+    if (!t)
+        return QString();
 
     if (preferLrc) {
         const QString lrc = lyricsPath(*t, true);
+
         if (QFile::exists(lrc)) {
             QFile f(lrc);
+
             if (f.open(QIODevice::ReadOnly)) {
                 const QString s = QString::fromUtf8(f.readAll());
-                if (!s.trimmed().isEmpty()) return s;
+
+                if (!s.trimmed().isEmpty())
+                    return s;
             }
         }
+
         return QString();
     }
+
     return readTextFromTags(t->path);
 }
 
-bool Library::saveTrackText(int index, const QString &content, bool isLrc) {
-    if (index < 0 || index >= m_tracks.count()) return false;
+bool Library::saveTrackText(int index,
+                            const QString &content,
+                            bool isLrc) {
+    if (index < 0 || index >= m_tracks.count())
+        return false;
+
     const Track *t = m_tracks.at(index);
-    if (!t) return false;
+
+    if (!t)
+        return false;
 
     if (isLrc) {
         const QString path = lyricsPath(*t, true);
+
         QFile f(path);
-        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate)) return false;
+
+        if (!f.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            return false;
+
         f.write(content.toUtf8());
         f.close();
+
         return true;
     }
+
     return writeTextToTags(t->path, content);
 }
 
 void Library::refreshLibrary() {
-    if (m_folder.isEmpty()) return;
+    if (m_folder.isEmpty())
+        return;
 
     emit refreshStarted();
 
@@ -1285,16 +1811,27 @@ void Library::refreshLibrary() {
 
     QSet<QString> existingPaths;
     existingPaths.reserve(m_allTracks.size());
-    for (const Track &t : m_allTracks) existingPaths.insert(t.path);
+
+    for (const Track &t : m_allTracks)
+        existingPaths.insert(t.path);
 
     QSet<QString> foundPaths;
     int addedCount = 0;
 
-    QDirIterator it(m_folder, filters, QDir::Files, QDirIterator::Subdirectories);
+    QDirIterator it(
+        m_folder,
+        filters,
+        QDir::Files,
+        QDirIterator::Subdirectories
+    );
+
     while (it.hasNext()) {
         const QString filePath = it.next();
+
         foundPaths.insert(filePath);
-        if (existingPaths.contains(filePath)) continue;
+
+        if (existingPaths.contains(filePath))
+            continue;
 
         m_allTracks.append(loadOrParseTrack(filePath));
         addedCount++;
@@ -1302,16 +1839,21 @@ void Library::refreshLibrary() {
 
     int removedCount = 0;
     bool currentRemoved = false;
+
     QList<Track> filtered;
     filtered.reserve(m_allTracks.size());
+
     for (const Track &t : m_allTracks) {
         if (foundPaths.contains(t.path)) {
             filtered.append(t);
         } else {
-            if (t.path == curPath) currentRemoved = true;
+            if (t.path == curPath)
+                currentRemoved = true;
+
             removedCount++;
         }
     }
+
     m_allTracks = std::move(filtered);
 
     updateFolderWatcher();
@@ -1330,6 +1872,7 @@ void Library::refreshLibrary() {
         m_pendingPlay = false;
         m_currentTrack = Track();
         m_currentIndex = -1;
+
         emit currentChanged();
     }
 
@@ -1337,12 +1880,13 @@ void Library::refreshLibrary() {
 
     if (wasCurrent && !currentRemoved) {
         refreshCurrentIndexFromPath(curPath);
-        if (wasPlaying && !isPlaying()) {
+
+        if (wasPlaying && !isPlaying())
             restorePlayer(curPath, curPos, true);
-        }
     }
 
-    if (!m_activePlaylistId.isEmpty()) rebuildPlaylistTracks();
+    if (!m_activePlaylistId.isEmpty())
+        rebuildPlaylistTracks();
 
     emit trackCountChanged();
     emit currentChanged();
@@ -1355,6 +1899,7 @@ bool Library::deleteCurrentTrackFile() {
 
     const QString path = m_currentTrack.path;
     const qint64 savedPos = m_player->position();
+
     const bool wasPlaying =
         m_player->playbackState() == QMediaPlayer::PlayingState;
 

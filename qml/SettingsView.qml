@@ -144,7 +144,7 @@ FocusScope {
 
             w.chibiCustomSource = selectedFile.toString()
             w.chibiPreset = "custom"
-            w.albedoChibiEnabled = true
+            w.chibiEnabled = true
         }
     }
 
@@ -242,7 +242,7 @@ FocusScope {
                 if (cpb.presetKey === "custom") {
                     if (w.chibiCustomSource.length > 0) {
                         w.chibiPreset = "custom"
-                        w.albedoChibiEnabled = true
+                        w.chibiEnabled = true
                     } else {
                         chibiImageDialog.open()
                     }
@@ -250,7 +250,47 @@ FocusScope {
                 }
 
                 w.chibiPreset = cpb.presetKey
-                w.albedoChibiEnabled = true
+                w.chibiEnabled = true
+            }
+        }
+    }
+
+    component ChibiPositionBtn: Rectangle {
+        id: chpb
+        property string label: ""
+        property string positionKey: ""
+        readonly property bool isActive: tab.Window.window
+            ? tab.Window.window.chibiPosition === chpb.positionKey
+            : false
+
+        Layout.fillWidth: true
+        Layout.preferredHeight: 30
+        radius: 9
+        color: chpb.isActive
+            ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.22)
+            : (chpbHov.containsMouse
+                ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.12)
+                : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.06))
+        Behavior on color { ColorAnimation { duration: 160 } }
+
+        Text {
+            anchors.centerIn: parent
+            text: chpb.label
+            color: chpb.isActive ? theme.primary : theme.onBackground
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+            Behavior on color { ColorAnimation { duration: 160 } }
+        }
+
+        MouseArea {
+            id: chpbHov
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                const w = tab.Window.window
+                if (w)
+                    w.chibiPosition = chpb.positionKey
             }
         }
     }
@@ -275,19 +315,20 @@ FocusScope {
             id: sizeInput
             Layout.fillWidth: true
             Layout.preferredHeight: 32
+
             text: {
                 const w = tab.Window.window
                 if (!w)
-                    return cdf.dimension === "width" || cdf.dimension === "height" ? "70" : "0"
+                    return cdf.dimension === "size" ? "130" : "0"
 
                 switch (cdf.dimension) {
-                case "width": return String(w.chibiWidth)
-                case "height": return String(w.chibiHeight)
+                case "size": return String(w.chibiSize)
                 case "offsetX": return String(w.chibiOffsetX)
                 case "offsetY": return String(w.chibiOffsetY)
                 default: return "0"
                 }
             }
+
             color: theme.onBackground
             selectionColor: theme.primary
             selectedTextColor: theme.background
@@ -296,11 +337,14 @@ FocusScope {
             horizontalAlignment: TextInput.AlignHCenter
             verticalAlignment: TextInput.AlignVCenter
             selectByMouse: true
-            inputMethodHints: cdf.dimension === "width" || cdf.dimension === "height"
+            inputMethodHints: cdf.dimension === "size"
                 ? Qt.ImhDigitsOnly
                 : Qt.ImhFormattedNumbersOnly
 
-            validator: IntValidator {}
+            validator: IntValidator {
+                bottom: cdf.dimension === "size" ? 40 : -2147483647
+                top: cdf.dimension === "size" ? 500 : 2147483647
+            }
 
             background: Rectangle {
                 radius: 8
@@ -315,18 +359,17 @@ FocusScope {
             onEditingFinished: {
                 const w = tab.Window.window
                 const parsed = Number(text)
-                const isOffset = cdf.dimension === "offsetX" || cdf.dimension === "offsetY"
-                const minimum = isOffset ? -2147483647 : 40
-                const maximum = isOffset ? 2147483647 : 500
-                const fallback = isOffset ? 0 : 70
-                const value = Number.isFinite(parsed)
-                    ? Math.max(minimum, Math.min(maximum, Math.round(parsed)))
-                    : fallback
+                const isSize = cdf.dimension === "size"
+
+                const fallback = cdf.dimension === "size" ? 130 : 0
+                let value = Number.isFinite(parsed) ? Math.round(parsed) : fallback
+
+                if (isSize)
+                    value = Math.max(40, Math.min(500, value))
 
                 if (w) {
                     switch (cdf.dimension) {
-                    case "width": w.chibiWidth = value; break
-                    case "height": w.chibiHeight = value; break
+                    case "size": w.chibiSize = value; break
                     case "offsetX": w.chibiOffsetX = value; break
                     case "offsetY": w.chibiOffsetY = value; break
                     }
@@ -339,14 +382,9 @@ FocusScope {
                 target: tab.Window.window
                 ignoreUnknownSignals: true
 
-                function onChibiWidthChanged() {
-                    if (cdf.dimension === "width" && !sizeInput.activeFocus)
-                        sizeInput.text = String(tab.Window.window.chibiWidth)
-                }
-
-                function onChibiHeightChanged() {
-                    if (cdf.dimension === "height" && !sizeInput.activeFocus)
-                        sizeInput.text = String(tab.Window.window.chibiHeight)
+                function onChibiSizeChanged() {
+                    if (cdf.dimension === "size" && !sizeInput.activeFocus)
+                        sizeInput.text = String(tab.Window.window.chibiSize)
                 }
 
                 function onChibiOffsetXChanged() {
@@ -358,6 +396,128 @@ FocusScope {
                     if (cdf.dimension === "offsetY" && !sizeInput.activeFocus)
                         sizeInput.text = String(tab.Window.window.chibiOffsetY)
                 }
+            }
+        }
+    }
+
+    component EffectChoiceBtn: Rectangle {
+        id: ecb
+        property string label: ""
+        property string effectKey: ""
+        readonly property bool isActive: tab.Window.window
+            ? tab.Window.window.visualEffectType === ecb.effectKey
+            : false
+
+        Layout.preferredWidth: ecbText.implicitWidth + 24
+        Layout.preferredHeight: 30
+        radius: 9
+        color: ecb.isActive
+            ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.22)
+            : (ecbHov.containsMouse
+                ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.12)
+                : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.06))
+        Behavior on color { ColorAnimation { duration: 160 } }
+
+        Text {
+            id: ecbText
+            anchors.centerIn: parent
+            text: ecb.label
+            color: ecb.isActive ? theme.primary : theme.onBackground
+            font.pixelSize: 11
+            font.weight: Font.DemiBold
+            Behavior on color { ColorAnimation { duration: 160 } }
+        }
+
+        MouseArea {
+            id: ecbHov
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: {
+                const w = tab.Window.window
+                if (w)
+                    w.visualEffectType = ecb.effectKey
+            }
+        }
+    }
+
+    component EffectSliderRow: ColumnLayout {
+        id: esr
+        property string label: ""
+        property string suffix: ""
+        property int minimum: 0
+        property int maximum: 100
+        property int value: 0
+
+        signal edited(int newValue)
+
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        Layout.topMargin: 4
+        Layout.bottomMargin: 5
+        spacing: 2
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 8
+
+            Text {
+                Layout.fillWidth: true
+                text: esr.label
+                color: theme.onBackground
+                font.pixelSize: 12
+                font.weight: Font.Medium
+            }
+
+            Text {
+                text: String(esr.value) + esr.suffix
+                color: theme.primary
+                font.pixelSize: 11
+                font.family: "monospace"
+            }
+        }
+
+        Slider {
+            id: effectSlider
+            Layout.fillWidth: true
+            Layout.preferredHeight: 24
+            from: esr.minimum
+            to: esr.maximum
+            stepSize: 1
+            value: esr.value
+
+            onMoved: esr.edited(Math.round(value))
+
+            background: Rectangle {
+                x: effectSlider.leftPadding
+                y: effectSlider.topPadding + effectSlider.availableHeight / 2 - height / 2
+                width: effectSlider.availableWidth
+                height: 4
+                radius: 2
+                color: theme.surfaceVariant
+
+                Rectangle {
+                    width: effectSlider.visualPosition * parent.width
+                    height: parent.height
+                    radius: 2
+                    color: theme.primary
+                }
+            }
+
+            handle: Rectangle {
+                width: 14
+                height: 14
+                radius: 7
+                x: effectSlider.leftPadding
+                    + effectSlider.visualPosition
+                    * (effectSlider.availableWidth - width)
+                y: effectSlider.topPadding
+                    + effectSlider.availableHeight / 2
+                    - height / 2
+                color: theme.primary
+                border.width: 2
+                border.color: theme.surface
             }
         }
     }
@@ -1211,252 +1371,297 @@ FocusScope {
 
                     SettingRow {
                         icon: "\ue3f4"
-                        label: "Chibi companion"
-                        description: "Show a character above the player bar"
+                        label: "Chibi companion on PlayerBar"
+                        description: "Attach the character to the top edge of PlayerBar"
                         rowChecked: tab.Window.window
-                            ? tab.Window.window.albedoChibiEnabled
+                            ? tab.Window.window.chibiEnabled
                             : false
                         onToggled: {
                             const w = tab.Window.window
                             if (w)
-                                w.albedoChibiEnabled = !w.albedoChibiEnabled
+                                w.chibiEnabled = !w.chibiEnabled
                         }
                     }
 
                     Rectangle {
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 88
+                        Layout.minimumHeight: 0
+                        Layout.preferredHeight: tab.Window.window
+                            && tab.Window.window.chibiEnabled
+                            ? chibiOptionsContent.implicitHeight
+                            : 0
+                        implicitHeight: chibiOptionsContent.implicitHeight
+                        clip: true
                         color: "transparent"
+                        opacity: tab.Window.window
+                            && tab.Window.window.chibiEnabled
+                            ? 1
+                            : 0
+
+                        Behavior on Layout.preferredHeight {
+                            NumberAnimation {
+                                duration: 300
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
 
                         ColumnLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 14
-                            spacing: 5
+                            id: chibiOptionsContent
+                            width: parent.width
+                            spacing: 4
 
-                            Text {
-                                Layout.alignment: Qt.AlignHCenter
-                                text: "Preset"
-                                color: theme.onBackground
-                                font.pixelSize: 11
-                                font.weight: Font.Medium
-                            }
-
-                            RowLayout {
-                                Layout.alignment: Qt.AlignHCenter
-                                spacing: 6
-
-                                ChibiPresetBtn {
-                                    label: "Albedo"
-                                    presetKey: "albedo"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Anko"
-                                    presetKey: "anko"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Agnes"
-                                    presetKey: "agnes"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Shalltear"
-                                    presetKey: "shalltear"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Frieren"
-                                    presetKey: "frieren"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Vivian"
-                                    presetKey: "vivian"
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.alignment: Qt.AlignHCenter
-
-                                ChibiPresetBtn {
-                                    label: "Chomusuke"
-                                    presetKey: "сhomusuke"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Femme"
-                                    presetKey: "femme"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Rize"
-                                    presetKey: "rize"
-                                }
-
-                                ChibiPresetBtn {
-                                    label: "Custom"
-                                    presetKey: "custom"
-                                }
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 48
-                        color: "transparent"
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 14
-                            spacing: 10
-
-                            ColumnLayout {
+                            Rectangle {
                                 Layout.fillWidth: true
-                                spacing: 2
+                                Layout.preferredHeight: 88
+                                color: "transparent"
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: "Custom image"
-                                    color: theme.onBackground
-                                    font.pixelSize: 12
-                                    font.weight: Font.Medium
-                                }
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 5
 
-                                Text {
-                                    Layout.fillWidth: true
-                                    text: {
-                                        const w = tab.Window.window
-                                        if (!w || !w.chibiCustomSource)
-                                            return "No image selected"
-                                        return w.chibiPreset === "custom"
-                                            ? "Using your image"
-                                            : "Image saved"
+                                    Text {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        text: "Preset"
+                                        color: theme.onBackground
+                                        font.pixelSize: 11
+                                        font.weight: Font.Medium
                                     }
-                                    color: theme.outline
-                                    font.pixelSize: 10
-                                    elide: Text.ElideMiddle
+
+                                    RowLayout {
+                                        Layout.alignment: Qt.AlignHCenter
+                                        spacing: 6
+
+                                        ChibiPresetBtn { label: "Albedo"; presetKey: "albedo" }
+                                        ChibiPresetBtn { label: "Anko"; presetKey: "anko" }
+                                        ChibiPresetBtn { label: "Agnes"; presetKey: "agnes" }
+                                        ChibiPresetBtn { label: "Shalltear"; presetKey: "shalltear" }
+                                        ChibiPresetBtn { label: "Frieren"; presetKey: "frieren" }
+                                        ChibiPresetBtn { label: "Vivian"; presetKey: "vivian" }
+                                    }
+
+                                    RowLayout {
+                                        Layout.alignment: Qt.AlignHCenter
+
+                                        ChibiPresetBtn { label: "Chomusuke"; presetKey: "сhomusuke" }
+                                        ChibiPresetBtn { label: "Femme"; presetKey: "femme" }
+                                        ChibiPresetBtn { label: "Rize"; presetKey: "rize" }
+                                        ChibiPresetBtn { label: "Custom"; presetKey: "custom" }
+                                    }
                                 }
                             }
 
                             Rectangle {
-                                Layout.preferredWidth: 104
-                                Layout.preferredHeight: 30
-                                radius: 9
-                                color: imageButtonHov.containsMouse
-                                    ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.24)
-                                    : Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.15)
-                                Behavior on color { ColorAnimation { duration: 150 } }
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                color: "transparent"
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "Choose image"
-                                    color: theme.primary
-                                    font.pixelSize: 11
-                                    font.weight: Font.DemiBold
-                                }
-
-                                MouseArea {
-                                    id: imageButtonHov
+                                RowLayout {
                                     anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: chibiImageDialog.open()
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 10
+
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 2
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: "Custom image"
+                                            color: theme.onBackground
+                                            font.pixelSize: 12
+                                            font.weight: Font.Medium
+                                        }
+
+                                        Text {
+                                            Layout.fillWidth: true
+                                            text: {
+                                                const w = tab.Window.window
+                                                if (!w || !w.chibiCustomSource)
+                                                    return "No image selected"
+                                                return w.chibiPreset === "custom"
+                                                    ? "Using your image"
+                                                    : "Image saved"
+                                            }
+                                            color: theme.outline
+                                            font.pixelSize: 10
+                                            elide: Text.ElideMiddle
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        Layout.preferredWidth: 104
+                                        Layout.preferredHeight: 30
+                                        radius: 9
+                                        color: imageButtonHov.containsMouse
+                                            ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.24)
+                                            : Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.15)
+                                        Behavior on color { ColorAnimation { duration: 150 } }
+
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: "Choose image"
+                                            color: theme.primary
+                                            font.pixelSize: 11
+                                            font.weight: Font.DemiBold
+                                        }
+
+                                        MouseArea {
+                                            id: imageButtonHov
+                                            anchors.fill: parent
+                                            hoverEnabled: true
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: chibiImageDialog.open()
+                                        }
+                                    }
                                 }
                             }
-                        }
-                    }
 
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 64
-                        color: "transparent"
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 64
+                                color: "transparent"
 
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 14
-                            spacing: 14
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 14
 
-                            ChibiDimensionField {
-                                label: "Width · px"
-                                dimension: "width"
+                                    ChibiDimensionField {
+                                        label: "Size · px"
+                                        dimension: "size"
+                                    }
+
+                                    Text {
+                                        Layout.alignment: Qt.AlignBottom
+                                        Layout.bottomMargin: 9
+                                        text: "40–500"
+                                        color: theme.outline
+                                        font.pixelSize: 9
+                                    }
+                                }
                             }
 
-                            ChibiDimensionField {
-                                label: "Height · px"
-                                dimension: "height"
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 58
+                                color: "transparent"
+
+                                ColumnLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 5
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Position"
+                                        color: theme.outline
+                                        font.pixelSize: 10
+                                        font.weight: Font.Medium
+                                    }
+
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 6
+
+                                        ChibiPositionBtn {
+                                            label: "Left"
+                                            positionKey: "left"
+                                        }
+
+                                        ChibiPositionBtn {
+                                            label: "Center"
+                                            positionKey: "center"
+                                        }
+
+                                        ChibiPositionBtn {
+                                            label: "Right"
+                                            positionKey: "right"
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 64
+                                color: "transparent"
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 14
+
+                                    ChibiDimensionField {
+                                        label: "Offset X · px"
+                                        dimension: "offsetX"
+                                    }
+
+                                    ChibiDimensionField {
+                                        label: "Offset Y · px"
+                                        dimension: "offsetY"
+                                    }
+
+                                    Text {
+                                        Layout.alignment: Qt.AlignBottom
+                                        Layout.bottomMargin: 9
+                                        text: "±"
+                                        color: theme.outline
+                                        font.pixelSize: 9
+                                    }
+                                }
                             }
 
                             Text {
-                                Layout.alignment: Qt.AlignBottom
-                                Layout.bottomMargin: 9
-                                text: "40–500"
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 14
+                                Layout.rightMargin: 14
+                                Layout.bottomMargin: 4
+                                text: "Position is attached to the left, center or right of PlayerBar. X: negative moves left, positive moves right. Y: 0 touches the top edge; negative moves up, positive moves down."
                                 color: theme.outline
-                                font.pixelSize: 9
-                            }
-                        }
-                    }
-
-                    Rectangle {
-                        Layout.fillWidth: true
-                        Layout.preferredHeight: 64
-                        color: "transparent"
-
-                        RowLayout {
-                            anchors.fill: parent
-                            anchors.leftMargin: 14
-                            anchors.rightMargin: 14
-                            spacing: 14
-
-                            ChibiDimensionField {
-                                label: "Offset X · px"
-                                dimension: "offsetX"
+                                font.pixelSize: 10
+                                wrapMode: Text.Wrap
                             }
 
-                            ChibiDimensionField {
-                                label: "Offset Y · px"
-                                dimension: "offsetY"
+                            SettingRow {
+                                icon: "\ue3f4"
+                                label: "Mirror X"
+                                description: "Flip image horizontally"
+                                rowChecked: tab.Window.window
+                                    ? tab.Window.window.chibiMirrorX
+                                    : false
+                                onToggled: {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.chibiMirrorX = !w.chibiMirrorX
+                                }
                             }
 
-                            Text {
-                                Layout.alignment: Qt.AlignBottom
-                                Layout.bottomMargin: 9
-                                text: "Unlimited"
-                                color: theme.outline
-                                font.pixelSize: 9
+                            SettingRow {
+                                icon: "\ue3f4"
+                                label: "Mirror Y"
+                                description: "Flip image vertically"
+                                rowChecked: tab.Window.window
+                                    ? tab.Window.window.chibiMirrorY
+                                    : false
+                                onToggled: {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.chibiMirrorY = !w.chibiMirrorY
+                                }
                             }
-                        }
-                    }
-
-                    SettingRow {
-                        icon: "\ue3f4"
-                        label: "Mirror X"
-                        description: "Flip image horizontally"
-                        rowChecked: tab.Window.window
-                            ? tab.Window.window.chibiMirrorX
-                            : false
-                        onToggled: {
-                            const w = tab.Window.window
-                            if (w)
-                                w.chibiMirrorX = !w.chibiMirrorX
-                        }
-                    }
-
-                    SettingRow {
-                        icon: "\ue3f4"
-                        label: "Mirror Y"
-                        description: "Flip image vertically"
-                        rowChecked: tab.Window.window
-                            ? tab.Window.window.chibiMirrorY
-                            : false
-                        onToggled: {
-                            const w = tab.Window.window
-                            if (w)
-                                w.chibiMirrorY = !w.chibiMirrorY
                         }
                     }
 
@@ -1506,38 +1711,214 @@ FocusScope {
 
                     SettingRow {
                         icon: "\ue80f"
-                        label: "Snowfall"
-                        description: "Snow gathers on the player bar"
-                        rowChecked: library.snowEnabled
-                        onToggled: library.snowEnabled = !library.snowEnabled
-                    }
-
-                    SettingRow {
-                        icon: "\ue80f"
-                        label: "Dark snow"
-                        description: "For light themes"
+                        label: "Visual effects"
+                        description: "Enable animated background effects"
                         rowChecked: tab.Window.window
-                            ? tab.Window.window.darkSnowEnabled
+                            ? tab.Window.window.visualEffectsEnabled
                             : false
                         onToggled: {
                             const w = tab.Window.window
                             if (w)
-                                w.darkSnowEnabled = !w.darkSnowEnabled
+                                w.visualEffectsEnabled = !w.visualEffectsEnabled
                         }
                     }
 
-                    SettingRow {
-                        icon: "\ue333"
-                        label: "Reduce snowfall FPS when unfocused"
-                        description: "Use 30 FPS when Kute is inactive"
-                        rowChecked: tab.Window.window
-                            ? tab.Window.window.reduceSnowFpsWhenUnfocused
-                            : true
-                        onToggled: {
-                            const w = tab.Window.window
-                            if (w)
-                                w.reduceSnowFpsWhenUnfocused =
-                                    !w.reduceSnowFpsWhenUnfocused
+                    Rectangle {
+                        Layout.fillWidth: true
+                        Layout.preferredHeight: tab.Window.window
+                            && tab.Window.window.visualEffectsEnabled
+                            ? 52
+                            : 0
+                        clip: true
+                        color: "transparent"
+                        opacity: tab.Window.window
+                            && tab.Window.window.visualEffectsEnabled
+                            ? 1
+                            : 0
+                        Behavior on Layout.preferredHeight {
+                            NumberAnimation {
+                                duration: 240
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+                        Behavior on opacity {
+                            NumberAnimation { duration: 180 }
+                        }
+
+                        RowLayout {
+                            anchors.fill: parent
+                            anchors.leftMargin: 14
+                            anchors.rightMargin: 14
+                            spacing: 10
+
+                            Icon {
+                                glyph: "\ue65f"
+                                iconSize: 18
+                                iconColor: theme.onBackground
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: "Effect"
+                                color: theme.onBackground
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                            }
+
+                            RowLayout {
+                                spacing: 6
+
+                                EffectChoiceBtn {
+                                    label: "Snowfall"
+                                    effectKey: "snowfall"
+                                }
+
+                                EffectChoiceBtn {
+                                    label: "Starfall"
+                                    effectKey: "starfall"
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        readonly property bool expanded: tab.Window.window
+                            && tab.Window.window.visualEffectsEnabled
+                            && tab.Window.window.visualEffectType === "snowfall"
+
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 0
+                        Layout.preferredHeight: expanded
+                            ? snowfallSettingsContent.implicitHeight
+                            : 0
+                        implicitHeight: snowfallSettingsContent.implicitHeight
+                        clip: true
+                        color: "transparent"
+                        opacity: expanded ? 1 : 0
+
+                        Behavior on Layout.preferredHeight {
+                            NumberAnimation {
+                                duration: 260
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: snowfallSettingsContent
+                            width: parent.width
+                            spacing: 0
+
+                            SettingRow {
+                                icon: "\ue80f"
+                                label: "Dark snow"
+                                description: "For light themes"
+                                rowChecked: tab.Window.window
+                                    ? tab.Window.window.darkSnowEnabled
+                                    : false
+                                onToggled: {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.darkSnowEnabled = !w.darkSnowEnabled
+                                }
+                            }
+
+                            SettingRow {
+                                icon: "\ue333"
+                                label: "Reduce snowfall FPS when unfocused"
+                                description: "Use 30 FPS when Kute is inactive"
+                                rowChecked: tab.Window.window
+                                    ? tab.Window.window.reduceSnowFpsWhenUnfocused
+                                    : true
+                                onToggled: {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.reduceSnowFpsWhenUnfocused =
+                                            !w.reduceSnowFpsWhenUnfocused
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        readonly property bool expanded: tab.Window.window
+                            && tab.Window.window.visualEffectsEnabled
+                            && tab.Window.window.visualEffectType === "starfall"
+
+                        Layout.fillWidth: true
+                        Layout.minimumHeight: 0
+                        Layout.preferredHeight: expanded
+                            ? starfallSettingsContent.implicitHeight
+                            : 0
+                        implicitHeight: starfallSettingsContent.implicitHeight
+                        clip: true
+                        color: "transparent"
+                        opacity: expanded ? 1 : 0
+
+                        Behavior on Layout.preferredHeight {
+                            NumberAnimation {
+                                duration: 260
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        Behavior on opacity {
+                            NumberAnimation {
+                                duration: 200
+                                easing.type: Easing.OutCubic
+                            }
+                        }
+
+                        ColumnLayout {
+                            id: starfallSettingsContent
+                            width: parent.width
+                            spacing: 0
+
+                            SettingRow {
+                                icon: "\ue5cd"
+                                label: "Break on PlayerBar"
+                                description: "Break on contact; otherwise stars pass through"
+                                rowChecked: tab.Window.window
+                                    ? tab.Window.window.starfallBreakOnPlayerBar
+                                    : true
+                                onToggled: {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.starfallBreakOnPlayerBar =
+                                            !w.starfallBreakOnPlayerBar
+                                }
+                            }
+
+                            EffectSliderRow {
+                                label: "Fall angle"
+                                suffix: "°"
+                                minimum: -60
+                                maximum: 60
+                                value: tab.Window.window
+                                    ? tab.Window.window.starfallAngle
+                                    : 15
+                                onEdited: (newValue) => {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.starfallAngle = newValue
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: 14
+                                Layout.rightMargin: 14
+                                Layout.bottomMargin: 8
+                                text: "Negative: left · 0°: vertical · positive: right"
+                                color: theme.outline
+                                font.pixelSize: 10
+                            }
                         }
                     }
 

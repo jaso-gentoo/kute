@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Controls.Basic
 import QtQuick.Effects
 import QtQuick.Layouts
-import Qt5Compat.GraphicalEffects
 import QtQuick.Dialogs
 import QtCore
 
@@ -679,7 +678,8 @@ Item {
                                             visible: status === Image.Ready
 
                                             layer.enabled: status === Image.Ready
-                                            layer.effect: OpacityMask {
+                                            layer.effect: MultiEffect {
+                                                maskEnabled: true
                                                 maskSource: Rectangle {
                                                     width: coverImage.width
                                                     height: coverImage.height

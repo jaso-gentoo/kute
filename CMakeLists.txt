@@ -1,3 +1,4 @@
+
 cmake_minimum_required(VERSION 3.20)
 project(kute VERSION 1.0.0 LANGUAGES CXX)
 
@@ -33,12 +34,71 @@ if(CMAKE_BUILD_TYPE STREQUAL "Release" OR CMAKE_BUILD_TYPE STREQUAL "RelWithDebI
 endif()
 
 set(QT_COMPONENTS Core Gui Qml Quick QuickControls2 Multimedia Network)
-if(UNIX AND NOT APPLE)
+
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     list(APPEND QT_COMPONENTS DBus)
 endif()
+
 find_package(Qt6 6.5 REQUIRED COMPONENTS ${QT_COMPONENTS})
 
-if(WIN32)
+if(ANDROID)
+    include(FetchContent)
+
+    set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_BINDINGS OFF CACHE BOOL "" FORCE)
+    set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+
+    FetchContent_Declare(
+        android_openssl
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        URL https://github.com/KDAB/android_openssl/archive/refs/heads/master.zip
+    )
+
+    FetchContent_Declare(
+        taglib
+        GIT_REPOSITORY https://github.com/taglib/taglib.git
+        GIT_TAG v2.3.2
+        GIT_SHALLOW TRUE
+        GIT_SUBMODULES_RECURSE TRUE
+    )
+
+    FetchContent_MakeAvailable(android_openssl)
+    FetchContent_MakeAvailable(taglib)
+
+    include("${android_openssl_SOURCE_DIR}/android_openssl.cmake")
+
+    set(TAGLIB_LINK tag)
+
+    get_target_property(TAGLIB_PUBLIC_HEADERS tag PUBLIC_HEADER)
+
+    set(TAGLIB_ANDROID_INCLUDE_DIR "${CMAKE_CURRENT_BINARY_DIR}/taglib-include")
+    file(MAKE_DIRECTORY "${TAGLIB_ANDROID_INCLUDE_DIR}/taglib")
+
+    foreach(TAGLIB_HEADER IN LISTS TAGLIB_PUBLIC_HEADERS)
+        get_filename_component(TAGLIB_HEADER_NAME "${TAGLIB_HEADER}" NAME)
+
+        if(IS_ABSOLUTE "${TAGLIB_HEADER}")
+            set(TAGLIB_HEADER_PATH "${TAGLIB_HEADER}")
+        else()
+            set(TAGLIB_HEADER_PATH "${taglib_SOURCE_DIR}/taglib/${TAGLIB_HEADER}")
+        endif()
+
+        if(NOT EXISTS "${TAGLIB_HEADER_PATH}")
+            set(TAGLIB_HEADER_PATH "${taglib_BINARY_DIR}/taglib/${TAGLIB_HEADER_NAME}")
+        endif()
+
+        if(NOT EXISTS "${TAGLIB_HEADER_PATH}")
+            message(FATAL_ERROR "TagLib header not found: ${TAGLIB_HEADER}")
+        endif()
+
+        configure_file(
+            "${TAGLIB_HEADER_PATH}"
+            "${TAGLIB_ANDROID_INCLUDE_DIR}/taglib/${TAGLIB_HEADER_NAME}"
+            COPYONLY
+        )
+    endforeach()
+elseif(WIN32)
     find_package(TagLib REQUIRED)
     set(TAGLIB_LINK TagLib::TagLib)
 else()
@@ -66,11 +126,20 @@ set(SOURCES
     src/MusicSearchManager.cpp
 )
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     list(APPEND SOURCES src/MprisController.cpp)
 endif()
 
 qt_add_executable(kute ${SOURCES})
+
+if(ANDROID)
+    add_android_openssl_libraries(kute)
+
+    set_target_properties(kute PROPERTIES
+        QT_ANDROID_PACKAGE_SOURCE_DIR "${CMAKE_SOURCE_DIR}/packaging/android"
+        QT_ANDROID_APP_ICON "@drawable/kute"
+    )
+endif()
 
 if(NOT DEFINED KUTE_VERSION_STRING)
     set(KUTE_VERSION_STRING "v9999")
@@ -87,6 +156,8 @@ qt_add_qml_module(kute
     SOURCES
         src/SnowfallRenderer.h
         src/SnowfallRenderer.cpp
+        src/StarfallRenderer.h
+        src/StarfallRenderer.cpp
     QML_FILES
         qml/Main.qml
         qml/Icon.qml
@@ -114,6 +185,7 @@ qt_add_qml_module(kute
         qml/PlaylistItem.qml
         qml/PlaylistTrackItem.qml
         qml/FullscreenPlayer.qml
+        qml/ChangelogView.qml
     RESOURCES
         resources/albedo-chibi.png
         resources/anko.png
@@ -133,7 +205,15 @@ qt_add_resources(kute "fonts"
         resources/fonts/MaterialSymbolsRounded.ttf
 )
 
-target_include_directories(kute PRIVATE ${CMAKE_SOURCE_DIR}/src)
+target_include_directories(kute PRIVATE
+    ${CMAKE_SOURCE_DIR}/src
+)
+
+if(ANDROID)
+    target_include_directories(kute PRIVATE
+        "${TAGLIB_ANDROID_INCLUDE_DIR}"
+    )
+endif()
 
 target_link_libraries(kute PRIVATE
     Qt6::Core
@@ -146,7 +226,7 @@ target_link_libraries(kute PRIVATE
     ${TAGLIB_LINK}
 )
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     target_link_libraries(kute PRIVATE Qt6::DBus)
 endif()
 
@@ -157,13 +237,13 @@ if(WIN32)
     endif()
 endif()
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     add_custom_command(TARGET kute POST_BUILD
         COMMAND ${CMAKE_STRIP} --strip-all $<TARGET_FILE:kute>
         COMMENT "Stripping kute")
 endif()
 
-if(UNIX AND NOT APPLE)
+if(UNIX AND NOT APPLE AND NOT ANDROID)
     include(GNUInstallDirs)
     install(TARGETS kute RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 

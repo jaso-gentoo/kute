@@ -13,6 +13,7 @@
 #include <QFontDatabase>
 #include <QSettings>
 #include <QTimer>
+#include <QEvent>
 #include <exception>
 #include <cstdio>
 
@@ -24,11 +25,11 @@
 #include "Library.h"
 #include "MusicSearchManager.h"
 
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 #include "MprisController.h"
 #endif
 
-#ifdef Q_OS_UNIX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
 #include <QByteArray>
 #include <cstdlib>
 #include <unistd.h>
@@ -329,6 +330,20 @@ private:
     QObject *m_root;
 };
 
+class GlobalContextMenuBlocker : public QObject {
+public:
+    explicit GlobalContextMenuBlocker(QObject *parent = nullptr)
+        : QObject(parent) {}
+
+protected:
+    bool eventFilter(QObject *obj, QEvent *event) override {
+        if (event->type() == QEvent::ContextMenu)
+            return true;
+
+        return QObject::eventFilter(obj, event);
+    }
+};
+
 #include "main.moc"
 
 int main(int argc, char **argv) {
@@ -355,14 +370,19 @@ int main(int argc, char **argv) {
 
         QSettings rhiSettings("kute", "kute");
 
-#ifdef Q_OS_WIN
+#ifdef Q_OS_ANDROID
+        const QString rhiBackend = "opengl";
+        rhiSettings.setValue("ui/renderBackend", rhiBackend);
+        rhiSettings.sync();
+#elif defined(Q_OS_WIN)
         const QString defaultBackend = "d3d11";
-#else
-        const QString defaultBackend = "vulkan";
-#endif
-
         const QString rhiBackend =
             rhiSettings.value("ui/renderBackend", defaultBackend).toString();
+#else
+        const QString defaultBackend = "vulkan";
+        const QString rhiBackend =
+            rhiSettings.value("ui/renderBackend", defaultBackend).toString();
+#endif
 
         if (rhiBackend == "opengl") {
             qputenv("QSG_RHI_BACKEND", "opengl");
@@ -410,7 +430,7 @@ int main(int argc, char **argv) {
         Library library;
         MusicSearchManager musicSearch;
 
-#ifdef Q_OS_LINUX
+#if defined(Q_OS_LINUX) && !defined(Q_OS_ANDROID)
         MprisController mpris(&library);
 #endif
 
@@ -481,6 +501,9 @@ int main(int argc, char **argv) {
 
         auto *cm = new GlobalClickMonitor(root, &app);
         app.installEventFilter(cm);
+
+        auto *contextMenuBlocker = new GlobalContextMenuBlocker(&app);
+        app.installEventFilter(contextMenuBlocker);
 
         return app.exec();
 

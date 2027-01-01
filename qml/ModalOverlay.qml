@@ -21,6 +21,7 @@ FocusScope {
     readonly property int tabSearch: 1
     readonly property int tabTrack: 2
     readonly property int tabLyrics: 3
+    readonly property int tabChangelog: 4
 
     property alias trackSubTab: trackTab.subTab
     property alias trackTextIsLrc: trackTab.textIsLrc
@@ -342,6 +343,12 @@ FocusScope {
                     anchors.fill: parent
                     isActive: overlay.open && overlay.activationReady
                         && overlay.currentTab === overlay.tabLyrics
+                }
+
+                ChangelogView {
+                    anchors.fill: parent
+                    isActive: overlay.open && overlay.activationReady
+                        && overlay.currentTab === overlay.tabChangelog
                 }
             }
         }

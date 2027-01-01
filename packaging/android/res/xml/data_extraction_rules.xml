@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="file" path="settings/" />
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="settings/kute/covers/" />
+        <exclude domain="file" path="settings/kute/thumbs/" />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="file" path="settings/" />
+        <include domain="sharedpref" path="." />
+        <exclude domain="file" path="settings/kute/covers/" />
+        <exclude domain="file" path="settings/kute/thumbs/" />
+    </device-transfer>
+</data-extraction-rules>

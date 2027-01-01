@@ -1,10 +1,8 @@
-
 import QtQuick
 import QtQuick.Controls.Basic
-import QtQuick.Effects
 import QtQuick.Layouts
 
-Rectangle {
+Item {
     id: row
 
     required property int index
@@ -47,6 +45,14 @@ Rectangle {
         libraryRef = null
     }
 
+    ListView.onPooled: {
+        row.cancelDrag()
+    }
+
+    ListView.onReused: {
+        row.cancelDrag()
+    }
+
     HoverHandler {
         id: rowHover
         enabled: !row.canDrag
@@ -55,29 +61,41 @@ Rectangle {
 
     width: listView ? (listView.width - 12) : 0
     height: 42
-    color: "transparent"
     opacity: isDragging ? 0.5 : 1.0
 
-    Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+    Behavior on opacity {
+        NumberAnimation {
+            duration: 220
+            easing.type: Easing.OutCubic
+        }
+    }
 
     Rectangle {
         id: rowBg
         anchors.fill: parent
         anchors.margins: 2
         radius: 10
-        color: row.isCurrent
-            ? theme.primary
-            : (rowHover.hovered && !row.canDrag ? theme.onSurface : "transparent")
-        opacity: row.isCurrent
-            ? 0.14
-            : (rowHover.hovered && !row.canDrag ? 0.07 : 0)
-        Behavior on opacity { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
-        Behavior on color { ColorAnimation { duration: 180 } }
+        color: row.isCurrent ? theme.primary : theme.onSurface
+        opacity: row.isCurrent ? 0.14 : (rowHover.hovered && !row.canDrag ? 0.07 : 0)
+        visible: opacity > 0.001
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 180
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Behavior on color {
+            ColorAnimation {
+                duration: 180
+            }
+        }
     }
 
     MouseArea {
         id: ma
-        anchors.fill: rowBg
+        anchors.fill: parent
         hoverEnabled: true
         acceptedButtons: Qt.LeftButton | Qt.MiddleButton
         preventStealing: row.canDrag
@@ -182,6 +200,7 @@ Rectangle {
         height: row.isCurrent ? 16 : 0
         radius: 2
         color: theme.primary
+
         Behavior on height {
             NumberAnimation {
                 duration: 280
@@ -201,16 +220,24 @@ Rectangle {
         spacing: 10
 
         Behavior on anchors.rightMargin {
-            NumberAnimation { duration: 240; easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: 240
+                easing.type: Easing.OutCubic
+            }
         }
 
         Item {
             Layout.preferredWidth: row.canDrag ? 16 : 0
             Layout.preferredHeight: 16
             clip: true
+
             Behavior on Layout.preferredWidth {
-                NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+                NumberAnimation {
+                    duration: 260
+                    easing.type: Easing.OutCubic
+                }
             }
+
             Icon {
                 anchors.centerIn: parent
                 glyph: "\ue25d"
@@ -218,7 +245,14 @@ Rectangle {
                 iconColor: theme.outline
                 opacity: row.canDrag ? 1 : 0
                 scale: row.canDrag ? 1.0 : 0.6
-                Behavior on opacity { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
+                }
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 260
@@ -264,8 +298,14 @@ Rectangle {
                 anchors.fill: parent
                 radius: 7
                 color: "#000"
-                opacity: (rowHover.hovered && !row.canDrag) ? 0.5 : 0
-                Behavior on opacity { NumberAnimation { duration: 150 } }
+                opacity: rowHover.hovered && !row.canDrag ? 0.5 : 0
+                visible: opacity > 0.001
+
+                Behavior on opacity {
+                    NumberAnimation {
+                        duration: 150
+                    }
+                }
 
                 Icon {
                     anchors.centerIn: parent
@@ -275,7 +315,13 @@ Rectangle {
                     filled: true
                     opacity: rowHover.hovered ? 1 : 0
                     scale: rowHover.hovered ? 1.0 : 0.7
-                    Behavior on opacity { NumberAnimation { duration: 150 } }
+
+                    Behavior on opacity {
+                        NumberAnimation {
+                            duration: 150
+                        }
+                    }
+
                     Behavior on scale {
                         NumberAnimation {
                             duration: 200
@@ -302,8 +348,12 @@ Rectangle {
                 rotation: row.liked ? 0 : -30
 
                 Behavior on opacity {
-                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                    NumberAnimation {
+                        duration: 220
+                        easing.type: Easing.OutCubic
+                    }
                 }
+
                 Behavior on scale {
                     NumberAnimation {
                         duration: 340
@@ -311,6 +361,7 @@ Rectangle {
                         easing.overshoot: 3.5
                     }
                 }
+
                 Behavior on rotation {
                     NumberAnimation {
                         duration: 340
@@ -350,9 +401,18 @@ Rectangle {
                 elide: Text.ElideRight
                 transformOrigin: Item.Left
                 scale: row.isCurrent ? 1.08 : 1.0
-                Behavior on color { ColorAnimation { duration: 220 } }
+
+                Behavior on color {
+                    ColorAnimation {
+                        duration: 220
+                    }
+                }
+
                 Behavior on scale {
-                    NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+                    NumberAnimation {
+                        duration: 260
+                        easing.type: Easing.OutCubic
+                    }
                 }
             }
 
@@ -382,18 +442,27 @@ Rectangle {
         anchors.bottom: rowBg.bottom
         width: (rowHover.hovered && !row.canDrag) ? 40 : 0
         clip: true
+
         Behavior on width {
-            NumberAnimation { duration: 260; easing.type: Easing.OutCubic }
+            NumberAnimation {
+                duration: 260
+                easing.type: Easing.OutCubic
+            }
         }
 
         Rectangle {
             anchors.fill: parent
             anchors.margins: 3
             radius: 8
-            color: addBtnHov.containsMouse
-                ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.28)
-                : "transparent"
-            Behavior on color { ColorAnimation { duration: 150 } }
+            color: Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.28)
+            opacity: addBtnHov.containsMouse ? 1 : 0
+            visible: opacity > 0.001
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 150
+                }
+            }
         }
 
         Icon {
@@ -401,7 +470,12 @@ Rectangle {
             glyph: "\ue03b"
             iconSize: 15
             iconColor: addBtnHov.containsMouse ? theme.primary : theme.outline
-            Behavior on iconColor { ColorAnimation { duration: 150 } }
+
+            Behavior on iconColor {
+                ColorAnimation {
+                    duration: 150
+                }
+            }
         }
 
         MouseArea {
@@ -409,14 +483,18 @@ Rectangle {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+
             onClicked: {
                 library.requestCloseSearch()
                 const pOverlay = addBtnHov.mapToItem(Overlay.overlay, 0, 0)
                 const pContent = addBtnHov.mapToItem(row.listView.contentItem, 0, 0)
-                row.addMenuRequested(row.path,
-                                     pOverlay.x + addBtnHov.width,
-                                     pContent.y,
-                                     addBtnHov.height)
+
+                row.addMenuRequested(
+                    row.path,
+                    pOverlay.x + addBtnHov.width,
+                    pContent.y,
+                    addBtnHov.height
+                )
             }
         }
     }

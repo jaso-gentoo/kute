@@ -121,13 +121,13 @@ Rectangle {
 
     component TreeLeaf: Item {
         id: tl
-        property int    depth: 1
+        property int depth: 1
         property string label: ""
-        property bool   active: false
-        property bool   shown: true
-        property bool   hasPrev: false
-        property bool   hasNext: false
-        property int    extraBelow: 0
+        property bool active: false
+        property bool shown: true
+        property bool hasPrev: false
+        property bool hasNext: false
+        property int extraBelow: 0
         signal clicked
 
         readonly property int indentX: depth === 1 ? 8 : 32
@@ -140,7 +140,7 @@ Rectangle {
         height: shown ? rowH : 0
         opacity: shown ? 1 : 0
 
-        Behavior on height  { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
         Rectangle {
@@ -216,6 +216,7 @@ Rectangle {
         }
 
         HoverHandler { cursorShape: Qt.PointingHandCursor }
+
         MouseArea {
             anchors.fill: parent
             hoverEnabled: true
@@ -232,7 +233,7 @@ Rectangle {
         width: parent ? parent.width : 0
         height: shown ? 26 : 0
         opacity: shown ? 1 : 0
-        Behavior on height  { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+        Behavior on height { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
         Behavior on opacity { NumberAnimation { duration: 240; easing.type: Easing.OutCubic } }
 
         readonly property int indentX: 32
@@ -317,6 +318,7 @@ Rectangle {
                     if (activeFocus) return
                     text = library.getLrcOffset(library.currentIndex).toFixed(2)
                 }
+
                 function commitValue() {
                     var v = parseFloat(String(text).replace(",", ".").trim())
                     if (isNaN(v)) { syncValue(); return }
@@ -440,6 +442,7 @@ Rectangle {
                         id: backHover
                         cursorShape: Qt.PointingHandCursor
                     }
+
                     MouseArea {
                         anchors.fill: parent
                         hoverEnabled: true
@@ -448,14 +451,14 @@ Rectangle {
                         property bool _armed: false
                         property real _px: 0
                         property real _py: 0
-                        onPressed: (mouse) => {
+                        onPressed: mouse => {
                             mouse.accepted = true
                             flickWheelAnim.stop()
                             _armed = true
                             _px = mouse.x
                             _py = mouse.y
                         }
-                        onReleased: (mouse) => {
+                        onReleased: mouse => {
                             if (_armed && Math.abs(mouse.x - _px) < 10 && Math.abs(mouse.y - _py) < 10) {
                                 sidebar.closeRequested()
                             }
@@ -523,6 +526,7 @@ Rectangle {
                             hasNext: true
                             onClicked: sidebar.trackSubTabRequested(0)
                         }
+
                         TreeLeaf {
                             width: parent.width
                             depth: 1
@@ -532,6 +536,7 @@ Rectangle {
                             hasNext: false
                             onClicked: sidebar.trackSubTabRequested(1)
                         }
+
                         TreeLeaf {
                             width: parent.width
                             depth: 2
@@ -542,6 +547,7 @@ Rectangle {
                             hasNext: true
                             onClicked: sidebar.trackTextIsLrcRequested(true)
                         }
+
                         TreeLeaf {
                             width: parent.width
                             depth: 2
@@ -612,6 +618,15 @@ Rectangle {
                             onClicked: sidebar.lyricsIsLrcRequested(false)
                         }
                     }
+                }
+
+                SideButton {
+                    icon: "\ue889"
+                    label: "Changelog"
+                    subtitle: "Release history"
+                    active: sidebar.currentTab === 4
+                    hasSub: false
+                    onClicked: sidebar.tabRequested(4)
                 }
             }
         }
