@@ -11,8 +11,9 @@
 - Crossfade transitions for **Chibi** appearance, disappearance and character changes
 
 ### Changed
-- Visual effects settings now allow switching between Snowfall and Starfall.
-- Chibi companion and visual effects settings now smoothly expand and collapse when enabled or disabled
+- Visual effects settings now allow switching between **Snowfall** and **Starfall**
+- **Chibi** companion and visual effects settings now smoothly expand and collapse when enabled or disabled
+- **Snowfall** now smoothly fade out when disabled or switched
 
 ## v1.7-rc1 — 2027-01-01
 
