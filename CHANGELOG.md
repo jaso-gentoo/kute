@@ -5,6 +5,7 @@
   - Adjustable starfall angle in Settings -> Appearance
   - Optional star bursts when stars touch the PlayerBar
 - Changelog page in the modal menu that displaying release history directly from GitHub
+- Adjusted chibi positioning.
 
 ### Changed
 - Visual effects settings now allow switching between Snowfall and Starfall.
