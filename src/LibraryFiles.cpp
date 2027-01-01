@@ -23,6 +23,7 @@
 #include <algorithm>
 #include <limits>
 #include <memory>
+#include <utility>
 
 #include <taglib/fileref.h>
 #include <taglib/tiostream.h>
@@ -43,6 +44,18 @@
 #include <taglib/mp4coverart.h>
 
 namespace {
+
+template <typename Class, typename Return, typename A0, typename A1, typename A2>
+auto tagLibInsertTypes(Return (Class::*)(A0, A1, A2)) -> std::pair<A1, A2>;
+
+template <typename Class, typename Return, typename A0, typename A1>
+auto tagLibRemoveBlockTypes(Return (Class::*)(A0, A1)) -> std::pair<A0, A1>;
+
+using TagLibInsertTypes =
+    decltype(tagLibInsertTypes(&TagLib::IOStream::insert));
+
+using TagLibRemoveBlockTypes =
+    decltype(tagLibRemoveBlockTypes(&TagLib::IOStream::removeBlock));
 
 class QFileTagLibStream : public TagLib::IOStream {
 public:
@@ -90,8 +103,8 @@ public:
     }
 
     void insert(const TagLib::ByteVector &data,
-                TagLib::offset_t start,
-                size_t replace = 0) override {
+                TagLibInsertTypes::first_type start,
+                TagLibInsertTypes::second_type replace = 0) override {
         if (!ensureWritable())
             return;
 
@@ -127,8 +140,8 @@ public:
         m_file.resize(position + dataSize + tail.size());
     }
 
-    void removeBlock(TagLib::offset_t start = 0,
-                     size_t length = 0) override {
+    void removeBlock(TagLibRemoveBlockTypes::first_type start = 0,
+                     TagLibRemoveBlockTypes::second_type length = 0) override {
         if (!ensureWritable())
             return;
 
