@@ -2,7 +2,7 @@
 
 ### Added
 - **Starfall** visual effect with animated falling stars
-  - Adjustable **Starfall** angle in Settings -> Appearance
+  - Adjustable **Starfall** angle in **Settings** -> **Appearance**
   - Optional star bursts when stars touch the **PlayerBar**
   - Dark stars option for light themes
 - **Changelog** page in the modal menu that displaying release history directly from GitHub
