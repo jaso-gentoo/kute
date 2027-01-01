@@ -132,7 +132,7 @@ jobs:
         env:
           QMAKE: ${{ env.QT_ROOT_DIR }}/bin/qmake
           QML_SOURCES_PATHS: ${{ github.workspace }}/qml
-          EXTRA_QT_MODULES: "multimedia;dbus;qt5compat;shadertools"
+          EXTRA_QT_MODULES: "multimedia;dbus;shadertools"
           EXTRA_QT_PLUGINS: "platformthemes"
         run: |
           set -e
@@ -147,30 +147,9 @@ jobs:
             --desktop-file AppDir/usr/share/applications/kute-qt.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/kute.png
 
-          if ! find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print -quit | grep -q .; then
-            echo "Qt5Compat.GraphicalEffects was not deployed"
-            find AppDir \( -iname '*graphicaleffects*' -o -iname '*qt5compat*' \) -print
-            exit 1
-          fi
-
           cp -av "$QTDIR"/lib/libQt6ShaderTools.so* AppDir/usr/lib/
 
           test -e AppDir/usr/lib/libQt6ShaderTools.so.6
-
-          echo "Checking GraphicalEffects dependencies:"
-          PLUGIN="$(find AppDir -name libqtgraphicaleffectsprivateplugin.so -print -quit)"
-
-          if [ -z "$PLUGIN" ]; then
-            echo "GraphicalEffects private plugin was not found"
-            exit 1
-          fi
-
-          LD_LIBRARY_PATH="$PWD/AppDir/usr/lib:$QTDIR/lib" ldd "$PLUGIN"
-
-          if ! LD_LIBRARY_PATH="$PWD/AppDir/usr/lib:$QTDIR/lib" ldd "$PLUGIN" | grep -F "$PWD/AppDir/usr/lib/libQt6ShaderTools.so"; then
-            echo "GraphicalEffects is not using bundled Qt6ShaderTools"
-            exit 1
-          fi
 
       - name: Bundle yt-dlp and dynamic FFmpeg
         run: |
