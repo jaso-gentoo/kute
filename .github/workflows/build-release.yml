@@ -316,9 +316,6 @@ jobs:
           echo "ShaderTools libraries:"
           find AppDir -name 'libQt6ShaderTools.so*' -printf '%p %s bytes\n'
 
-          echo "Qt5Compat deployment:"
-          find AppDir -type d -path '*/Qt5Compat/GraphicalEffects' -print
-
       - name: Remove host-provided graphics, font and XML libraries
         run: |
           set -e
@@ -446,7 +443,6 @@ jobs:
             mingw-w64-ucrt-x86_64-qt6-multimedia-ffmpeg
             mingw-w64-ucrt-x86_64-qt6-declarative
             mingw-w64-ucrt-x86_64-qt6-tools
-            mingw-w64-ucrt-x86_64-qt6-5compat
             mingw-w64-ucrt-x86_64-taglib
             mingw-w64-ucrt-x86_64-qt6-shadertools
             mingw-w64-ucrt-x86_64-qt6-svg
@@ -523,12 +519,6 @@ jobs:
             --qmldir "$PWD/qml" \
             --dir "$PWD/dist" \
             "$PWD/build/kute.exe"
-
-          if [ ! -d dist/qml/Qt5Compat/GraphicalEffects ]; then
-            echo "Qt5Compat.GraphicalEffects was not deployed"
-            find /ucrt64 -iname '*graphicaleffects*' -o -iname '*qt5compat*'
-            exit 1
-          fi
 
       - name: Copy OpenSSL legacy provider
         run: |
