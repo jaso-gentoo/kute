@@ -1,4 +1,4 @@
-## v1.7-rc2 — 2027-01-01111
+## v1.7-rc2 — 2027-01-01
 
 ### Added
 - Starfall background effect with animated falling stars.
