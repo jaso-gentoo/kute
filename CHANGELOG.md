@@ -1,14 +1,14 @@
 ## v1.7-rc2 — 2027-01-01
 
 ### Added
-- Starfall background effect with animated falling stars
-  - Adjustable starfall angle in Settings -> Appearance
-  - Optional star bursts when stars touch the PlayerBar
+- **Starfall** visual effect with animated falling stars
+  - Adjustable **Starfall** angle in Settings -> Appearance
+  - Optional star bursts when stars touch the **PlayerBar**
   - Dark stars option for light themes
-- Changelog page in the modal menu that displaying release history directly from GitHub
-- Adjusted chibi positioning.
-- Smooth Chibi animations for position changes, resizing and mirroring
-- Crossfade transitions for Chibi appearance, disappearance and character changes
+- **Changelog** page in the modal menu that displaying release history directly from GitHub
+- Adjusted **Chibi** positioning.
+- Smooth **Chibi** animations for position changes, resizing and mirroring
+- Crossfade transitions for **Chibi** appearance, disappearance and character changes
 
 ### Changed
 - Visual effects settings now allow switching between Snowfall and Starfall.
