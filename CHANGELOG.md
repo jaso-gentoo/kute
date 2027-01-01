@@ -4,6 +4,7 @@
 - Starfall background effect with animated falling stars
   - Adjustable starfall angle in Settings -> Appearance
   - Optional star bursts when stars touch the PlayerBar
+  - Dark stars option for light themes
 - Changelog page in the modal menu that displaying release history directly from GitHub
 - Adjusted chibi positioning.
 - Smooth Chibi animations for position changes, resizing and mirroring
