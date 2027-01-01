@@ -1,6 +1,6 @@
 ## v1.8-rc0 — 2027-01-01
 
-### Added1
+### Added
 - Starfall background effect with animated falling stars.
   - Adjustable starfall angle in Settings → Appearance.
   - Optional star bursts when stars touch the PlayerBar.
