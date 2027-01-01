@@ -58,6 +58,16 @@ VertexColor whiteColor(int alpha)
     };
 }
 
+VertexColor effectColor(int alpha, bool dark)
+{
+    return {
+        dark ? 25 : 255,
+        dark ? 26 : 255,
+        dark ? 31 : 255,
+        qBound(0, alpha, 255)
+    };
+}
+
 VertexColor withAlpha(const VertexColor &source, qreal alpha)
 {
     return {
@@ -433,6 +443,11 @@ bool StarfallRenderer::breakOnBar() const
     return m_breakOnBar;
 }
 
+bool StarfallRenderer::darkStars() const
+{
+    return m_darkStars;
+}
+
 void StarfallRenderer::setBarX(qreal value)
 {
     if (qFuzzyCompare(m_barX + 1.0, value + 1.0))
@@ -511,6 +526,16 @@ void StarfallRenderer::setBreakOnBar(bool value)
 
     m_breakOnBar = value;
     emit breakOnBarChanged();
+}
+
+void StarfallRenderer::setDarkStars(bool value)
+{
+    if (m_darkStars == value)
+        return;
+
+    m_darkStars = value;
+    emit darkStarsChanged();
+    update();
 }
 
 int StarfallRenderer::calculateTargetStarCount() const
@@ -614,7 +639,7 @@ void StarfallRenderer::rebuildStars()
         star.y = spawnTop
             + (verticalSlots[i] + randomBetween(0.15, 0.85)) * verticalBand;
 
-        star.opacity = 1.0;
+        star.opacity = 0.0;
         star.removing = false;
 
         m_stars.push_back(star);
@@ -1022,12 +1047,14 @@ QSGNode *StarfallRenderer::updatePaintNode(
 
         const QPointF center(star.x, star.y);
 
-        const VertexColor body = whiteColor(
-            qRound(255.0 * alpha)
+        const VertexColor body = effectColor(
+            qRound(255.0 * alpha),
+            m_darkStars
         );
 
-        const VertexColor glow = whiteColor(
-            qRound(110.0 * alpha)
+        const VertexColor glow = effectColor(
+            qRound(110.0 * alpha),
+            m_darkStars
         );
 
         appendGlowCircle(
@@ -1079,12 +1106,14 @@ QSGNode *StarfallRenderer::updatePaintNode(
             spark.y - spark.vy / qMax<qreal>(1.0, speed) * trailLength
         );
 
-        const VertexColor body = whiteColor(
-            qRound(240.0 * lifeRatio)
+        const VertexColor body = effectColor(
+            qRound(240.0 * lifeRatio),
+            m_darkStars
         );
 
-        const VertexColor glow = whiteColor(
-            qRound(90.0 * lifeRatio)
+        const VertexColor glow = effectColor(
+            qRound(90.0 * lifeRatio),
+            m_darkStars
         );
 
         appendGlowCircle(
@@ -1115,8 +1144,9 @@ QSGNode *StarfallRenderer::updatePaintNode(
         const qreal progress = 1.0 - lifeRatio;
         const QPointF center(flash.x, flash.y);
 
-        const VertexColor ringColor = whiteColor(
-            qRound(170.0 * lifeRatio)
+        const VertexColor ringColor = effectColor(
+            qRound(170.0 * lifeRatio),
+            m_darkStars
         );
 
         appendGlowCircle(

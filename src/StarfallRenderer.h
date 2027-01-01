@@ -20,6 +20,7 @@ class StarfallRenderer : public QQuickItem
     Q_PROPERTY(qreal barRadius READ barRadius WRITE setBarRadius NOTIFY barGeometryChanged)
     Q_PROPERTY(qreal angle READ angle WRITE setAngle NOTIFY angleChanged)
     Q_PROPERTY(bool breakOnBar READ breakOnBar WRITE setBreakOnBar NOTIFY breakOnBarChanged)
+    Q_PROPERTY(bool darkStars READ darkStars WRITE setDarkStars NOTIFY darkStarsChanged)
 
 public:
     explicit StarfallRenderer(QQuickItem *parent = nullptr);
@@ -31,6 +32,7 @@ public:
     qreal barRadius() const;
     qreal angle() const;
     bool breakOnBar() const;
+    bool darkStars() const;
 
     void setBarX(qreal value);
     void setBarY(qreal value);
@@ -39,6 +41,7 @@ public:
     void setBarRadius(qreal value);
     void setAngle(qreal value);
     void setBreakOnBar(bool value);
+    void setDarkStars(bool value);
 
     Q_INVOKABLE void resetEffect();
 
@@ -46,6 +49,7 @@ signals:
     void barGeometryChanged();
     void angleChanged();
     void breakOnBarChanged();
+    void darkStarsChanged();
 
 protected:
     void componentComplete() override;
@@ -114,6 +118,7 @@ private:
     int m_targetStarCount = 0;
 
     bool m_breakOnBar = true;
+    bool m_darkStars = false;
     bool m_componentComplete = false;
 
     static constexpr qreal MaxAngle = 60.0;

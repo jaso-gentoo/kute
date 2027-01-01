@@ -256,41 +256,51 @@ FocusScope {
     }
 
     component ChibiPositionBtn: Rectangle {
-        id: chpb
+        id: cpb
         property string label: ""
         property string positionKey: ""
+
         readonly property bool isActive: tab.Window.window
-            ? tab.Window.window.chibiPosition === chpb.positionKey
+            ? tab.Window.window.chibiPosition === cpb.positionKey
             : false
 
-        Layout.fillWidth: true
+        Layout.preferredWidth: 66
         Layout.preferredHeight: 30
+
         radius: 9
-        color: chpb.isActive
+
+        color: cpb.isActive
             ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.22)
-            : (chpbHov.containsMouse
+            : (cpbHov.containsMouse
                 ? Qt.rgba(theme.primary.r, theme.primary.g, theme.primary.b, 0.12)
                 : Qt.rgba(theme.onBackground.r, theme.onBackground.g, theme.onBackground.b, 0.06))
-        Behavior on color { ColorAnimation { duration: 160 } }
+
+        Behavior on color {
+            ColorAnimation { duration: 160 }
+        }
 
         Text {
             anchors.centerIn: parent
-            text: chpb.label
-            color: chpb.isActive ? theme.primary : theme.onBackground
+            text: cpb.label
+            color: cpb.isActive ? theme.primary : theme.onBackground
             font.pixelSize: 11
             font.weight: Font.DemiBold
-            Behavior on color { ColorAnimation { duration: 160 } }
+
+            Behavior on color {
+                ColorAnimation { duration: 160 }
+            }
         }
 
         MouseArea {
-            id: chpbHov
+            id: cpbHov
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
+
             onClicked: {
                 const w = tab.Window.window
                 if (w)
-                    w.chibiPosition = chpb.positionKey
+                    w.chibiPosition = cpb.positionKey
             }
         }
     }
@@ -319,10 +329,11 @@ FocusScope {
             text: {
                 const w = tab.Window.window
                 if (!w)
-                    return cdf.dimension === "size" ? "130" : "0"
+                    return "0"
 
                 switch (cdf.dimension) {
-                case "size": return String(w.chibiSize)
+                case "width": return String(w.chibiWidth)
+                case "height": return String(w.chibiHeight)
                 case "offsetX": return String(w.chibiOffsetX)
                 case "offsetY": return String(w.chibiOffsetY)
                 default: return "0"
@@ -337,13 +348,18 @@ FocusScope {
             horizontalAlignment: TextInput.AlignHCenter
             verticalAlignment: TextInput.AlignVCenter
             selectByMouse: true
-            inputMethodHints: cdf.dimension === "size"
+            inputMethodHints: cdf.dimension === "width" || cdf.dimension === "height"
                 ? Qt.ImhDigitsOnly
                 : Qt.ImhFormattedNumbersOnly
 
             validator: IntValidator {
-                bottom: cdf.dimension === "size" ? 40 : -2147483647
-                top: cdf.dimension === "size" ? 500 : 2147483647
+                bottom: cdf.dimension === "width" || cdf.dimension === "height"
+                    ? 40
+                    : -2147483647
+
+                top: cdf.dimension === "width" || cdf.dimension === "height"
+                    ? 500
+                    : 2147483647
             }
 
             background: Rectangle {
@@ -359,17 +375,21 @@ FocusScope {
             onEditingFinished: {
                 const w = tab.Window.window
                 const parsed = Number(text)
-                const isSize = cdf.dimension === "size"
+                const isOffset = cdf.dimension === "offsetX"
+                    || cdf.dimension === "offsetY"
 
-                const fallback = cdf.dimension === "size" ? 130 : 0
-                let value = Number.isFinite(parsed) ? Math.round(parsed) : fallback
+                const minimum = isOffset ? -2147483647 : 40
+                const maximum = isOffset ? 2147483647 : 500
+                const fallback = isOffset ? 0 : 70
 
-                if (isSize)
-                    value = Math.max(40, Math.min(500, value))
+                const value = Number.isFinite(parsed)
+                    ? Math.max(minimum, Math.min(maximum, Math.round(parsed)))
+                    : fallback
 
                 if (w) {
                     switch (cdf.dimension) {
-                    case "size": w.chibiSize = value; break
+                    case "width": w.chibiWidth = value; break
+                    case "height": w.chibiHeight = value; break
                     case "offsetX": w.chibiOffsetX = value; break
                     case "offsetY": w.chibiOffsetY = value; break
                     }
@@ -382,9 +402,14 @@ FocusScope {
                 target: tab.Window.window
                 ignoreUnknownSignals: true
 
-                function onChibiSizeChanged() {
-                    if (cdf.dimension === "size" && !sizeInput.activeFocus)
-                        sizeInput.text = String(tab.Window.window.chibiSize)
+                function onChibiWidthChanged() {
+                    if (cdf.dimension === "width" && !sizeInput.activeFocus)
+                        sizeInput.text = String(tab.Window.window.chibiWidth)
+                }
+
+                function onChibiHeightChanged() {
+                    if (cdf.dimension === "height" && !sizeInput.activeFocus)
+                        sizeInput.text = String(tab.Window.window.chibiHeight)
                 }
 
                 function onChibiOffsetXChanged() {
@@ -441,7 +466,7 @@ FocusScope {
         }
     }
 
-    component EffectSliderRow: ColumnLayout {
+    component EffectSliderRow: Item {
         id: esr
         property string label: ""
         property string suffix: ""
@@ -451,15 +476,17 @@ FocusScope {
 
         signal edited(int newValue)
 
+        implicitHeight: 64
         Layout.fillWidth: true
-        Layout.leftMargin: 14
-        Layout.rightMargin: 14
-        Layout.topMargin: 4
-        Layout.bottomMargin: 5
-        spacing: 2
+        Layout.preferredHeight: 64
+        Layout.minimumHeight: 64
+        Layout.maximumHeight: 64
 
         RowLayout {
-            Layout.fillWidth: true
+            x: 14
+            y: 4
+            width: parent.width - 28
+            height: 20
             spacing: 8
 
             Text {
@@ -480,8 +507,10 @@ FocusScope {
 
         Slider {
             id: effectSlider
-            Layout.fillWidth: true
-            Layout.preferredHeight: 24
+            x: 14
+            y: 28
+            width: parent.width - 28
+            height: 28
             from: esr.minimum
             to: esr.maximum
             stepSize: 1
@@ -817,7 +846,7 @@ FocusScope {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "Navigation position"
+                    text: "NavBar position"
                     color: theme.onBackground
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -906,7 +935,7 @@ FocusScope {
 
                 Text {
                     Layout.fillWidth: true
-                    text: "Panel position"
+                    text: "NowPlaying position"
                     color: theme.onBackground
                     font.pixelSize: 13
                     font.weight: Font.Medium
@@ -1089,7 +1118,7 @@ FocusScope {
                                 text: "Restart player"
                                 color: theme.onBackground
                                 font.pixelSize: 13
-                                font.weight: Font.Medium
+                                font.weight: Font.DemiBold
                             }
 
                             Text {
@@ -1371,8 +1400,8 @@ FocusScope {
 
                     SettingRow {
                         icon: "\ue3f4"
-                        label: "Chibi companion on PlayerBar"
-                        description: "Attach the character to the top edge of PlayerBar"
+                        label: "Chibi companion"
+                        description: "Show a character above the player bar"
                         rowChecked: tab.Window.window
                             ? tab.Window.window.chibiEnabled
                             : false
@@ -1440,24 +1469,102 @@ FocusScope {
                                         Layout.alignment: Qt.AlignHCenter
                                         spacing: 6
 
-                                        ChibiPresetBtn { label: "Albedo"; presetKey: "albedo" }
-                                        ChibiPresetBtn { label: "Anko"; presetKey: "anko" }
-                                        ChibiPresetBtn { label: "Agnes"; presetKey: "agnes" }
-                                        ChibiPresetBtn { label: "Shalltear"; presetKey: "shalltear" }
-                                        ChibiPresetBtn { label: "Frieren"; presetKey: "frieren" }
-                                        ChibiPresetBtn { label: "Vivian"; presetKey: "vivian" }
+                                        ChibiPresetBtn {
+                                            label: "Albedo"
+                                            presetKey: "albedo"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Anko"
+                                            presetKey: "anko"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Agnes"
+                                            presetKey: "agnes"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Shalltear"
+                                            presetKey: "shalltear"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Frieren"
+                                            presetKey: "frieren"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Vivian"
+                                            presetKey: "vivian"
+                                        }
                                     }
 
                                     RowLayout {
                                         Layout.alignment: Qt.AlignHCenter
 
-                                        ChibiPresetBtn { label: "Chomusuke"; presetKey: "сhomusuke" }
-                                        ChibiPresetBtn { label: "Femme"; presetKey: "femme" }
-                                        ChibiPresetBtn { label: "Rize"; presetKey: "rize" }
-                                        ChibiPresetBtn { label: "Custom"; presetKey: "custom" }
+                                        ChibiPresetBtn {
+                                            label: "Chomusuke"
+                                            presetKey: "сhomusuke"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Femme"
+                                            presetKey: "femme"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Rize"
+                                            presetKey: "rize"
+                                        }
+
+                                        ChibiPresetBtn {
+                                            label: "Custom"
+                                            presetKey: "custom"
+                                        }
                                     }
                                 }
                             }
+
+                            Rectangle {
+                                Layout.fillWidth: true
+                                Layout.preferredHeight: 48
+                                color: "transparent"
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 14
+                                    anchors.rightMargin: 14
+                                    spacing: 10
+
+                                    Text {
+                                        Layout.fillWidth: true
+                                        text: "Position"
+                                        color: theme.onBackground
+                                        font.pixelSize: 12
+                                        font.weight: Font.Medium
+                                    }
+
+                                    RowLayout {
+                                        spacing: 6
+
+                                        ChibiPositionBtn {
+                                            label: "Left"
+                                            positionKey: "left"
+                                        }
+
+                                        ChibiPositionBtn {
+                                            label: "Center"
+                                            positionKey: "center"
+                                        }
+
+                                        ChibiPositionBtn {
+                                            label: "Right"
+                                            positionKey: "right"
+                                        }
+                                    }
+                                }
+}
 
                             Rectangle {
                                 Layout.fillWidth: true
@@ -1538,8 +1645,13 @@ FocusScope {
                                     spacing: 14
 
                                     ChibiDimensionField {
-                                        label: "Size · px"
-                                        dimension: "size"
+                                        label: "Width · px"
+                                        dimension: "width"
+                                    }
+
+                                    ChibiDimensionField {
+                                        label: "Height · px"
+                                        dimension: "height"
                                     }
 
                                     Text {
@@ -1548,47 +1660,6 @@ FocusScope {
                                         text: "40–500"
                                         color: theme.outline
                                         font.pixelSize: 9
-                                    }
-                                }
-                            }
-
-                            Rectangle {
-                                Layout.fillWidth: true
-                                Layout.preferredHeight: 58
-                                color: "transparent"
-
-                                ColumnLayout {
-                                    anchors.fill: parent
-                                    anchors.leftMargin: 14
-                                    anchors.rightMargin: 14
-                                    spacing: 5
-
-                                    Text {
-                                        Layout.fillWidth: true
-                                        text: "Position"
-                                        color: theme.outline
-                                        font.pixelSize: 10
-                                        font.weight: Font.Medium
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 6
-
-                                        ChibiPositionBtn {
-                                            label: "Left"
-                                            positionKey: "left"
-                                        }
-
-                                        ChibiPositionBtn {
-                                            label: "Center"
-                                            positionKey: "center"
-                                        }
-
-                                        ChibiPositionBtn {
-                                            label: "Right"
-                                            positionKey: "right"
-                                        }
                                     }
                                 }
                             }
@@ -1617,22 +1688,11 @@ FocusScope {
                                     Text {
                                         Layout.alignment: Qt.AlignBottom
                                         Layout.bottomMargin: 9
-                                        text: "±"
+                                        text: "Unlimited"
                                         color: theme.outline
                                         font.pixelSize: 9
                                     }
                                 }
-                            }
-
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 14
-                                Layout.rightMargin: 14
-                                Layout.bottomMargin: 4
-                                text: "Position is attached to the left, center or right of PlayerBar. X: negative moves left, positive moves right. Y: 0 touches the top edge; negative moves up, positive moves down."
-                                color: theme.outline
-                                font.pixelSize: 10
-                                wrapMode: Text.Wrap
                             }
 
                             SettingRow {
@@ -1816,20 +1876,6 @@ FocusScope {
                             spacing: 0
 
                             SettingRow {
-                                icon: "\ue80f"
-                                label: "Dark snow"
-                                description: "For light themes"
-                                rowChecked: tab.Window.window
-                                    ? tab.Window.window.darkSnowEnabled
-                                    : false
-                                onToggled: {
-                                    const w = tab.Window.window
-                                    if (w)
-                                        w.darkSnowEnabled = !w.darkSnowEnabled
-                                }
-                            }
-
-                            SettingRow {
                                 icon: "\ue333"
                                 label: "Reduce snowfall FPS when unfocused"
                                 description: "Use 30 FPS when Kute is inactive"
@@ -1841,6 +1887,20 @@ FocusScope {
                                     if (w)
                                         w.reduceSnowFpsWhenUnfocused =
                                             !w.reduceSnowFpsWhenUnfocused
+                                }
+                            }
+
+                            SettingRow {
+                                icon: "\ue80f"
+                                label: "Dark snow"
+                                description: "For light themes"
+                                rowChecked: tab.Window.window
+                                    ? tab.Window.window.darkSnowEnabled
+                                    : false
+                                onToggled: {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.darkSnowEnabled = !w.darkSnowEnabled
                                 }
                             }
                         }
@@ -1895,6 +1955,20 @@ FocusScope {
                                 }
                             }
 
+                            SettingRow {
+                                icon: "\ue80f"
+                                label: "Dark stars"
+                                description: "For light themes"
+                                rowChecked: tab.Window.window
+                                    ? tab.Window.window.darkStarsEnabled
+                                    : false
+                                onToggled: {
+                                    const w = tab.Window.window
+                                    if (w)
+                                        w.darkStarsEnabled = !w.darkStarsEnabled
+                                }
+                            }
+
                             EffectSliderRow {
                                 label: "Fall angle"
                                 suffix: "°"
@@ -1909,16 +1983,6 @@ FocusScope {
                                         w.starfallAngle = newValue
                                 }
                             }
-
-                            Text {
-                                Layout.fillWidth: true
-                                Layout.leftMargin: 14
-                                Layout.rightMargin: 14
-                                Layout.bottomMargin: 8
-                                text: "Negative: left · 0°: vertical · positive: right"
-                                color: theme.outline
-                                font.pixelSize: 10
-                            }
                         }
                     }
 
@@ -1930,7 +1994,7 @@ FocusScope {
 
                     SettingRow {
                         icon: ""
-                        label: "Hide header"
+                        label: "Hide Header"
                         description: "Slide the top bar off-screen"
                         rowChecked: theme.hideHeader
                         onToggled: theme.hideHeader = !theme.hideHeader
@@ -1938,10 +2002,18 @@ FocusScope {
 
                     SettingRow {
                         icon: ""
-                        label: "Hide navigation bar"
+                        label: "Hide NavBar"
                         description: "Slide the navigation rail off-screen"
                         rowChecked: theme.hideNavBar
                         onToggled: theme.hideNavBar = !theme.hideNavBar
+                    }
+
+                    SettingRow {
+                        icon: "\ue5d2"
+                        label: "Show NowPlaying panel"
+                        description: "Show the current track side panel · Ctrl+Q"
+                        rowChecked: library.infoPanelVisible
+                        onToggled: library.infoPanelVisible = !library.infoPanelVisible
                     }
 
                     PanelPositionRow {}

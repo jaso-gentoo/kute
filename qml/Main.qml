@@ -23,8 +23,8 @@ ApplicationWindow {
     property string activeRenderer: ""
 
     readonly property bool floatingSearchOpen: window.settingsOpen
-        && nowPlayingOverlay
-        && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabSearch
+        && modalOverlay
+        && modalOverlay.currentTab === modalOverlay.tabSearch
 
     readonly property bool anyModalOpen: window.settingsOpen
 
@@ -45,6 +45,8 @@ ApplicationWindow {
     property alias chibiPreset: appearanceSettings.chibiPreset
     property alias chibiCustomSource: appearanceSettings.chibiCustomSource
     property alias chibiSize: appearanceSettings.chibiSize
+    property alias chibiWidth: appearanceSettings.chibiWidth
+    property alias chibiHeight: appearanceSettings.chibiHeight
     property alias chibiPosition: appearanceSettings.chibiPosition
     property alias chibiOffsetX: appearanceSettings.chibiOffsetX
     property alias chibiOffsetY: appearanceSettings.chibiOffsetY
@@ -53,6 +55,7 @@ ApplicationWindow {
 
     property alias reduceSnowFpsWhenUnfocused: appearanceSettings.reduceSnowFpsWhenUnfocused
     property alias darkSnowEnabled: appearanceSettings.darkSnowEnabled
+    property alias darkStarsEnabled: appearanceSettings.darkStarsEnabled
 
     property alias visualEffectsEnabled: appearanceSettings.visualEffectsEnabled
     property alias visualEffectType: appearanceSettings.visualEffectType
@@ -67,6 +70,8 @@ ApplicationWindow {
         property string chibiPreset: "albedo"
         property string chibiCustomSource: ""
         property int chibiSize: 130
+        property int chibiWidth: 130
+        property int chibiHeight: 130
         property string chibiPosition: "right"
         property int chibiOffsetX: 0
         property int chibiOffsetY: 0
@@ -75,6 +80,7 @@ ApplicationWindow {
 
         property bool reduceSnowFpsWhenUnfocused: true
         property bool darkSnowEnabled: false
+        property bool darkStarsEnabled: false
 
         property bool visualEffectsEnabled: false
         property string visualEffectType: "snowfall"
@@ -119,7 +125,7 @@ ApplicationWindow {
 
         if (browseView) browseView.closePlaylistsDialogs()
 
-        nowPlayingOverlay.currentTab = tab
+        modalOverlay.currentTab = tab
         window.settingsOpen = true
     }
 
@@ -137,42 +143,46 @@ ApplicationWindow {
 
             if (browseView) browseView.closePlaylistsDialogs()
 
-            nowPlayingOverlay.currentTab = nowPlayingOverlay.tabSearch
+            modalOverlay.currentTab = modalOverlay.tabSearch
             window.settingsOpen = true
         }
     }
 
+    function toggleChangelog() {
+        openModal(modalOverlay.tabChangelog)
+    }
+
     function toggleSettings() {
-        if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabSettings) {
+        if (settingsOpen && modalOverlay.currentTab === modalOverlay.tabSettings) {
             window.settingsOpen = false
         } else {
-            openModal(nowPlayingOverlay.tabSettings)
+            openModal(modalOverlay.tabSettings)
         }
     }
 
     function toggleMetadata() {
         if (!library.hasCurrent) return
 
-        if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabTrack) {
+        if (settingsOpen && modalOverlay.currentTab === modalOverlay.tabTrack) {
             window.settingsOpen = false
         } else {
-            openModal(nowPlayingOverlay.tabTrack)
+            openModal(modalOverlay.tabTrack)
         }
     }
 
     function toggleLyrics() {
         if (!library.hasCurrent) return
 
-        if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabLyrics) {
+        if (settingsOpen && modalOverlay.currentTab === modalOverlay.tabLyrics) {
             window.settingsOpen = false
         } else {
-            openModal(nowPlayingOverlay.tabLyrics)
+            openModal(modalOverlay.tabLyrics)
         }
     }
 
     function handleCtrlS() {
-        if (settingsOpen && nowPlayingOverlay.currentTab === nowPlayingOverlay.tabTrack)
-            nowPlayingOverlay.performTrackSave()
+        if (settingsOpen && modalOverlay.currentTab === modalOverlay.tabTrack)
+            modalOverlay.performTrackSave()
     }
 
     function togglePlayPause() {
@@ -836,7 +846,7 @@ ApplicationWindow {
 
             settingsOpen: window.settingsOpen
             searchOpen: window.floatingSearchOpen
-
+            onChangelogRequested: window.toggleChangelog()
             onInfoToggled: window.toggleInfoPanel()
             onSearchRequested: window.toggleSearch()
             onSettingsRequested: window.toggleSettings()
@@ -895,9 +905,24 @@ ApplicationWindow {
         anchors.fill: parent
         z: window.anyModalOpen ? 1001 : 501
 
-        visible: window.visualEffectsEnabled
+        readonly property bool effectActive: window.visualEffectsEnabled
             && window.visualEffectType === "snowfall"
             && !fullscreenPlayer.opened
+
+        visible: effectActive || opacity > 0.001
+        opacity: effectActive ? 1 : 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 450
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        onOpacityChanged: {
+            if (!effectActive && opacity <= 0.001)
+                clearSnow()
+        }
 
         barX: bottomBar.x
         barY: bottomBar.y
@@ -915,9 +940,19 @@ ApplicationWindow {
         anchors.fill: parent
         z: window.anyModalOpen ? 1001 : 501
 
-        visible: window.visualEffectsEnabled
+        readonly property bool effectActive: window.visualEffectsEnabled
             && window.visualEffectType === "starfall"
             && !fullscreenPlayer.opened
+
+        visible: effectActive || opacity > 0.001
+        opacity: effectActive ? 1 : 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 450
+                easing.type: Easing.OutCubic
+            }
+        }
 
         barX: bottomBar.x
         barY: bottomBar.y
@@ -927,56 +962,73 @@ ApplicationWindow {
 
         angle: window.starfallAngle
         breakOnBar: window.starfallBreakOnPlayerBar
+        darkStars: window.darkStarsEnabled
     }
 
     Connections {
         target: window
 
         function onVisualEffectsEnabledChanged() {
-            snowfallLayer.clearSnow()
-            starfallLayer.resetEffect()
-        }
-
-        function onVisualEffectTypeChanged() {
-            snowfallLayer.clearSnow()
-            starfallLayer.resetEffect()
-        }
-    }
-
-    Image {
-        id: chibiImage
-
-        property real imageScale: Math.max(implicitWidth, implicitHeight) > 0
-            ? window.chibiSize / Math.max(implicitWidth, implicitHeight)
-            : 1
-
-        width: implicitWidth > 0 ? implicitWidth * imageScale : window.chibiSize
-        height: implicitHeight > 0 ? implicitHeight * imageScale : window.chibiSize
-
-        x: {
-            switch (window.chibiPosition) {
-            case "left":
-                return bottomBar.x + window.chibiOffsetX
-            case "center":
-                return bottomBar.x + (bottomBar.width - width) / 2 + window.chibiOffsetX
-            case "right":
-            default:
-                return bottomBar.x + bottomBar.width - width + window.chibiOffsetX
+            if (window.visualEffectsEnabled
+                && window.visualEffectType === "starfall") {
+                starfallLayer.resetEffect()
             }
         }
 
-        y: bottomBar.y - height + window.chibiOffsetY
+        function onVisualEffectTypeChanged() {
+            if (window.visualEffectsEnabled
+                && window.visualEffectType === "starfall") {
+                starfallLayer.resetEffect()
+            }
+        }
+    }
 
-        mirror: (window.chibiPreset === "albedo") !== window.chibiMirrorX
+    Item {
+        id: chibiImage
 
-        transform: Scale {
-            xScale: 1
-            yScale: window.chibiMirrorY ? -1 : 1
-            origin.x: chibiImage.width / 2
-            origin.y: chibiImage.height / 2
+        width: window.chibiWidth
+        height: window.chibiHeight
+
+        property real targetAnchor: {
+            switch (window.chibiPosition) {
+            case "left":
+                return 0
+            case "center":
+                return 0.5
+            case "right":
+            default:
+                return 1
+            }
         }
 
-        source: {
+        property real animatedAnchor: targetAnchor
+
+        Behavior on animatedAnchor {
+            NumberAnimation {
+                duration: 400
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        property real animatedOffsetX: window.chibiOffsetX
+
+        Behavior on animatedOffsetX {
+            NumberAnimation {
+                duration: 400
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        property real animatedOffsetY: window.chibiOffsetY
+
+        Behavior on animatedOffsetY {
+            NumberAnimation {
+                duration: 400
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        property url desiredSource: {
             switch (window.chibiPreset) {
             case "anko":
                 return Qt.resolvedUrl("../resources/anko.png")
@@ -1002,16 +1054,177 @@ ApplicationWindow {
             }
         }
 
-        fillMode: Image.PreserveAspectFit
-        smooth: true
-        mipmap: true
-        z: 1001
+        property bool showFirstImage: true
+        property bool initialized: false
+        property url pendingSource: ""
 
-        visible: window.chibiEnabled
-            && (
-                window.chibiPreset !== "custom"
-                || window.chibiCustomSource.length > 0
-            )
+        readonly property bool currentImageReady: showFirstImage
+            ? chibiImageA.status === Image.Ready
+            : chibiImageB.status === Image.Ready
+
+        x: bottomBar.x
+            + (bottomBar.width - width) * animatedAnchor
+            + animatedOffsetX
+
+        y: bottomBar.y - height + animatedOffsetY
+
+        z: 1001
+        visible: opacity > 0.001
+        opacity: window.chibiEnabled
+            && desiredSource.toString().length > 0
+            && currentImageReady
+            ? 1
+            : 0
+
+        Behavior on opacity {
+            NumberAnimation {
+                duration: 320
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Behavior on width {
+            NumberAnimation {
+                duration: 400
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        Behavior on height {
+            NumberAnimation {
+                duration: 400
+                easing.type: Easing.OutCubic
+            }
+        }
+
+        transform: Scale {
+            origin.x: chibiImage.width / 2
+            origin.y: chibiImage.height / 2
+
+            xScale: ((window.chibiPreset === "albedo") !== window.chibiMirrorX)
+                ? -1
+                : 1
+
+            yScale: window.chibiMirrorY ? -1 : 1
+
+            Behavior on xScale {
+                NumberAnimation {
+                    duration: 380
+                    easing.type: Easing.InOutCubic
+                }
+            }
+
+            Behavior on yScale {
+                NumberAnimation {
+                    duration: 380
+                    easing.type: Easing.InOutCubic
+                }
+            }
+        }
+
+        function updateSource() {
+            if (!initialized)
+                return
+
+            const activeImage = showFirstImage ? chibiImageA : chibiImageB
+            const nextImage = showFirstImage ? chibiImageB : chibiImageA
+            const nextSource = desiredSource.toString()
+
+            if (nextSource.length === 0) {
+                pendingSource = ""
+                nextImage.source = ""
+                return
+            }
+
+            if (activeImage.source.toString() === nextSource) {
+                pendingSource = ""
+                nextImage.source = ""
+                return
+            }
+
+            pendingSource = desiredSource
+            nextImage.source = desiredSource
+
+            if (nextImage.status === Image.Ready)
+                handleImageReady(nextImage)
+        }
+
+        function handleImageReady(image) {
+            if (image.status !== Image.Ready)
+                return
+
+            if (pendingSource.toString().length === 0)
+                return
+
+            if (image.source.toString() !== pendingSource.toString())
+                return
+
+            const activeImage = showFirstImage ? chibiImageA : chibiImageB
+
+            if (image === activeImage) {
+                pendingSource = ""
+                return
+            }
+
+            showFirstImage = image === chibiImageA
+            pendingSource = ""
+        }
+
+        onDesiredSourceChanged: updateSource()
+
+        Component.onCompleted: {
+            initialized = true
+
+            if (desiredSource.toString().length > 0) {
+                pendingSource = desiredSource
+                chibiImageA.source = desiredSource
+
+                if (chibiImageA.status === Image.Ready)
+                    pendingSource = ""
+            }
+        }
+
+        Image {
+            id: chibiImageA
+            anchors.fill: parent
+            opacity: chibiImage.showFirstImage ? 1 : 0
+            fillMode: Image.Stretch
+            smooth: true
+            mipmap: true
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 380
+                    easing.type: Easing.InOutCubic
+                }
+            }
+
+            onStatusChanged: {
+                if (status === Image.Ready || status === Image.Error)
+                    chibiImage.handleImageReady(chibiImageA)
+            }
+        }
+
+        Image {
+            id: chibiImageB
+            anchors.fill: parent
+            opacity: chibiImage.showFirstImage ? 0 : 1
+            fillMode: Image.Stretch
+            smooth: true
+            mipmap: true
+
+            Behavior on opacity {
+                NumberAnimation {
+                    duration: 380
+                    easing.type: Easing.InOutCubic
+                }
+            }
+
+            onStatusChanged: {
+                if (status === Image.Ready || status === Image.Error)
+                    chibiImage.handleImageReady(chibiImageB)
+            }
+        }
     }
 
     FullscreenPlayer {
@@ -1087,7 +1300,7 @@ ApplicationWindow {
     }
 
     ModalOverlay {
-        id: nowPlayingOverlay
+        id: modalOverlay
         anchors.fill: parent
         z: 1000
         open: window.settingsOpen

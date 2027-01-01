@@ -11,6 +11,7 @@ Rectangle {
     signal settingsRequested
     signal metadataRequested
     signal lyricsRequested
+    signal changelogRequested
 
     property bool settingsOpen: false
     property bool searchOpen: false
@@ -31,11 +32,23 @@ Rectangle {
         property string glyph: ""
         property string tip: ""
         property bool active: false
+        property point tipPosition: Qt.point(0, 0)
 
         signal clicked
 
         Layout.preferredWidth: 38
         Layout.preferredHeight: 38
+
+        function updateTipPosition() {
+            if (!tipBubble.parent)
+                return
+
+            tipPosition = rb.mapToItem(
+                tipBubble.parent,
+                rb.width + 12,
+                rb.height / 2
+            )
+        }
 
         Rectangle {
             anchors.fill: parent
@@ -93,16 +106,18 @@ Rectangle {
             anchors.fill: parent
             hoverEnabled: !rail.touchMode
             cursorShape: rail.touchMode ? Qt.ArrowCursor : Qt.PointingHandCursor
+
+            onEntered: rb.updateTipPosition()
             onClicked: rb.clicked()
         }
 
         Rectangle {
+            id: tipBubble
+
             parent: Overlay.overlay ? Overlay.overlay : rb
 
-            readonly property point absPos: rb.mapToItem(parent, rb.width + 12, rb.height / 2)
-
-            x: absPos.x
-            y: absPos.y - height / 2
+            x: rb.tipPosition.x
+            y: rb.tipPosition.y - height / 2
             width: rbTip.implicitWidth + 20
             height: 26
             radius: 9
@@ -347,8 +362,9 @@ Rectangle {
                 cursorShape: Qt.PointingHandCursor
 
                 onEntered: {
-                    panelMenu.menuOpen = true
                     closeTimer.stop()
+                    panelMenu.updatePosition()
+                    panelMenu.menuOpen = true
                 }
 
                 onExited: closeTimer.restart()
@@ -393,7 +409,7 @@ Rectangle {
     Timer {
         id: closeTimer
 
-        interval: 200
+        interval: 280
 
         onTriggered: {
             if (!panelBtnHov.containsMouse &&
@@ -411,24 +427,36 @@ Rectangle {
 
         property bool menuOpen: false
         property bool hovered: menuHov.hovered
+        property point anchorPosition: Qt.point(0, 0)
 
         readonly property real btnW: panelBtn.width
         readonly property real btnH: panelBtn.height
-        readonly property point absBtn: rail.mapToItem(parent, contentCol.x + panelBtn.x, contentCol.y + panelBtn.y)
         readonly property real targetW: 200
         readonly property real targetH: menuContent.implicitHeight + 16
 
-        x: absBtn.x + btnW + 6
+        function updatePosition() {
+            if (!parent)
+                return
 
-        y: {
-            const natural = Math.min(absBtn.y, absBtn.y + btnH / 2 - targetH / 2)
+            anchorPosition = panelBtn.mapToItem(parent, 0, 0)
+        }
+
+        x: {
+            const right = anchorPosition.x + btnW + 8
 
             if (!parent)
-                return natural
+                return right
 
-            const safeBottom = parent.height - 82
+            return Math.max(8, Math.min(right, parent.width - targetW - 8))
+        }
 
-            return Math.max(8, Math.min(natural, safeBottom - targetH))
+        y: {
+            const centered = anchorPosition.y + (btnH - targetH) / 2
+
+            if (!parent)
+                return centered
+
+            return Math.max(8, Math.min(centered, parent.height - targetH - 8))
         }
 
         width: targetW
@@ -438,6 +466,17 @@ Rectangle {
         transformOrigin: Item.Left
         visible: !rail.touchMode && opacity > 0.01
         z: 1000000
+
+        onMenuOpenChanged: {
+            if (menuOpen) {
+                updatePosition()
+
+                Qt.callLater(function() {
+                    if (panelMenu.menuOpen)
+                        panelMenu.updatePosition()
+                })
+            }
+        }
 
         Behavior on opacity {
             NumberAnimation {
@@ -511,6 +550,12 @@ Rectangle {
                     label: "Lyrics"
                     onClicked: rail.lyricsRequested()
                 }
+
+                MenuItemBtn {
+                    icon: ""
+                    label: "Changelog"
+                    onClicked: rail.changelogRequested()
+                }
             }
         }
 
@@ -535,9 +580,9 @@ Rectangle {
 
         parent: panelMenu.parent
 
-        readonly property real bridgeW: 10
+        readonly property real bridgeW: 8
 
-        x: panelMenu.x - 8
+        x: panelMenu.x - bridgeW
         y: panelMenu.y
         width: bridgeW
         height: panelMenu.height
@@ -555,6 +600,43 @@ Rectangle {
                 else
                     closeTimer.restart()
             }
+        }
+    }
+
+    Connections {
+        target: panelBtn
+
+        function onXChanged() {
+            if (panelMenu.menuOpen)
+                panelMenu.updatePosition()
+        }
+
+        function onYChanged() {
+            if (panelMenu.menuOpen)
+                panelMenu.updatePosition()
+        }
+    }
+
+    Connections {
+        target: contentCol
+
+        function onYChanged() {
+            if (panelMenu.menuOpen)
+                panelMenu.updatePosition()
+        }
+    }
+
+    Connections {
+        target: rail
+
+        function onXChanged() {
+            if (panelMenu.menuOpen)
+                panelMenu.updatePosition()
+        }
+
+        function onYChanged() {
+            if (panelMenu.menuOpen)
+                panelMenu.updatePosition()
         }
     }
 }
