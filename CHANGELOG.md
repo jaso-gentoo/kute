@@ -11,6 +11,7 @@
 
 ### Changed
 - Visual effects settings now allow switching between Snowfall and Starfall.
+- Chibi companion and visual effects settings now smoothly expand and collapse when enabled or disabled
 
 ## v1.7-rc1 — 2027-01-01
 
