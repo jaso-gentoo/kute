@@ -45,18 +45,6 @@
 
 namespace {
 
-template <typename Class, typename Return, typename A0, typename A1, typename A2>
-auto tagLibInsertTypes(Return (Class::*)(A0, A1, A2)) -> std::pair<A1, A2>;
-
-template <typename Class, typename Return, typename A0, typename A1>
-auto tagLibRemoveBlockTypes(Return (Class::*)(A0, A1)) -> std::pair<A0, A1>;
-
-using TagLibInsertTypes =
-    decltype(tagLibInsertTypes(&TagLib::IOStream::insert));
-
-using TagLibRemoveBlockTypes =
-    decltype(tagLibRemoveBlockTypes(&TagLib::IOStream::removeBlock));
-
 class QFileTagLibStream : public TagLib::IOStream {
 public:
     explicit QFileTagLibStream(const QString &path, bool writable = false)
@@ -103,8 +91,8 @@ public:
     }
 
     void insert(const TagLib::ByteVector &data,
-                TagLibInsertTypes::first_type start,
-                TagLibInsertTypes::second_type replace = 0) override {
+                TagLib::offset_t start,
+                size_t replace = 0) override {
         if (!ensureWritable())
             return;
 
@@ -140,8 +128,8 @@ public:
         m_file.resize(position + dataSize + tail.size());
     }
 
-    void removeBlock(TagLibRemoveBlockTypes::first_type start = 0,
-                     TagLibRemoveBlockTypes::second_type length = 0) override {
+    void removeBlock(TagLib::offset_t start = 0,
+                     size_t length = 0) override {
         if (!ensureWritable())
             return;
 
@@ -180,7 +168,8 @@ public:
         return m_file.isOpen();
     }
 
-    void seek(long offset, Position position = Beginning) override {
+    void seek(TagLib::offset_t offset,
+              Position position = Beginning) override {
         if (!m_file.isOpen())
             return;
 
@@ -202,21 +191,21 @@ public:
             m_file.seek(0);
     }
 
-    long tell() const override {
+    TagLib::offset_t tell() const override {
         if (!m_file.isOpen())
             return 0;
 
-        return static_cast<long>(m_file.pos());
+        return static_cast<TagLib::offset_t>(m_file.pos());
     }
 
-    long length() override {
+    TagLib::offset_t length() override {
         if (!m_file.isOpen())
             return 0;
 
-        return static_cast<long>(m_file.size());
+        return static_cast<TagLib::offset_t>(m_file.size());
     }
 
-    void truncate(long length) override {
+    void truncate(TagLib::offset_t length) override {
         if (!ensureWritable())
             return;
 
