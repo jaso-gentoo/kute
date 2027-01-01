@@ -42,7 +42,7 @@ Music player for Linux and Windows, written in C++/Qt6/QML.
 - `Ctrl` + `2` - Browse (Artists / Albums / Playlists)
 - `Ctrl` + `F` - Toggle search bar
 - `Ctrl` + `Q` - Toggle **Now Playing** side panel
-- `Ctrl` + `G` - Fullscreen track mode
+- `Ctrl` + `G` - Full screen track mode
 - `Ctrl` + `E` - Toggle **Settings**
 - `Ctrl` + `D` - Open **Lyrics** for the current track
 - `Ctrl` + `X` - Open **Metadata editor** for the current track
