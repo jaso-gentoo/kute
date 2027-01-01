@@ -5,7 +5,7 @@
   - Adjustable **Starfall** angle in **Settings** -> **Appearance**
   - Optional star bursts when stars touch the **PlayerBar**
   - Dark stars option for light themes
-- **Changelog** page in the modal menu that displaying release history directly from GitHub
+- **Changelog** page in the modal menu that displays release history directly from GitHub
 - Adjusted **Chibi** positioning.
 - Smooth **Chibi** animations for position changes, resizing and mirroring
 - Crossfade transitions for **Chibi** appearance, disappearance and character changes
