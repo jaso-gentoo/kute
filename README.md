@@ -29,7 +29,7 @@ Music player for Linux and Windows, written in C++/Qt6/QML.
 ### Playback
 
 - `Space` - Play / pause
-- `Up arrow ` / `Down arrow` - Previous track / Next track
+- `Up arrow` / `Down arrow` - Previous track / Next track
 - `Left arrow` / `Right arrow` - Seek backward / forward 3 seconds
 - `Ctrl` + `Left arrow` / `Right arrow` - Increase / decrease volume
 - `Ctrl` + `W` - Like / unlike the currently playing track
